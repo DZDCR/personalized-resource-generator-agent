@@ -30,6 +30,12 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  servlet:
+    multipart:
+      # 大文件分片上传：单个分片上限，整体请求上限
+      max-file-size: 100MB
+      max-request-size: 200MB
+      file-size-threshold: 2MB
   data:
     redis:
       host: localhost
@@ -55,6 +61,19 @@ spring.rabbitmq:
   port: 5672
   username: learning
   password: learning123
+  # 生产者确认：消息到达交换机/队列后回调，便于发现投递失败
+  publisher-confirm-type: correlated
+  publisher-returns: true
+  listener:
+    simple:
+      # 手动 ack：业务处理完才确认，避免消息提前丢失
+      acknowledge-mode: manual
+      # 每个消费者一次只预取 1 条，防止把任务全堆在单个实例内存里
+      prefetch: 1
+      concurrency: 1
+      max-concurrency: 3
+      # 拒绝消息不重回原队列（由我们在代码里决定重试或进 DLQ）
+      default-requeue-rejected: false
 
 app:
   qdrant:
@@ -70,6 +89,9 @@ app:
   resources:
     # 生成资源的根目录
     storage-root: ./data/resources
+  file:
+    # 上传文件存储根目录：files/yyyyMM（已完成）、chunks/{fileKey}（分片临时目录）
+    storage-root: ./data/files
   path:
     checkpoint-pass-rate: 0.8
   im:
@@ -145,6 +167,27 @@ app:
       # 单文件上限：超过就该走 tus 分片，否则要整份读进内存、断了得重传
       max-file-size: ${UPLOAD_BATCH_MAX_FILE_SIZE:10485760}
       max-total-size: ${UPLOAD_BATCH_MAX_TOTAL_SIZE:52428800}
+
+  # 后端接口限流（网关之后的第二道保护）
+  rate-limit:
+    burst-capacity: 20      # 桶容量：允许的瞬时突发请求数
+    replenish-rate: 10      # 每秒补充令牌数 = 稳态 QPS
+    requested-tokens: 1     # 每个请求消耗的令牌数
+  # 消息队列消费参数
+  mq:
+    max-retry: 3            # 最大重试次数，超过进入死信队列
+    lease-seconds: 300      # 并发名额租约（持有者崩溃自动释放）
+    max-concurrent-llm: 3   # 同一时刻最多几个任务真正调用大模型
+  # 网关限流参数（与 gateway/application.yml 保持一致，供大屏展示）
+  gateway-rate-limit:
+    replenish-rate: 10
+    burst-capacity: 20
+    requested-tokens: 1
+  # 监控大屏读取 RabbitMQ 队列指标
+  rabbitmq:
+    management-url: ${RABBITMQ_MANAGEMENT_URL:http://localhost:15672}
+    username: ${RABBITMQ_USERNAME:learning}
+    password: ${RABBITMQ_PASSWORD:learning123}
 
 logging:
   level:

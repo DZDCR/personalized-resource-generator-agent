@@ -1,6 +1,7 @@
 package com.example.learning.common;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -36,5 +37,9 @@ public class JsonUtils {
         } catch (Exception e) {
             throw new IllegalArgumentException("JSON 解析失败: " + e.getMessage(), e);
         }
+    }
+
+    public JsonNode toNode(Object value) {
+        return objectMapper.valueToTree(value);
     }
 }

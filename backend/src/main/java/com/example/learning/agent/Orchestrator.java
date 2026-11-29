@@ -51,7 +51,7 @@ public class Orchestrator {
 
     public GenerateTaskResponse start(ResourceGenerateRequest req) {
         String taskId = UUID.randomUUID().toString();
-        CompletableFuture.supplyAsync(() -> run(taskId, req), resourceExecutor)
+        CompletableFuture.supplyAsync(() -> runTask(taskId, req), resourceExecutor)
                 .exceptionally(e -> {
                     log.error("task {} failed", taskId, e);
                     return null;
@@ -59,7 +59,13 @@ public class Orchestrator {
         return new GenerateTaskResponse(taskId, "RUNNING", "资源生成已提交");
     }
 
-    private List<AgentMessage> run(String taskId, ResourceGenerateRequest req) {
+    /**
+     * 执行一次完整的资源生成流程。
+     *
+     * <p>公开方法供 MQ 消费者调用：消费者已完成限流、幂等、ack 控制，
+     * 这里只负责纯粹的编排逻辑。
+     */
+    public List<AgentMessage> runTask(String taskId, ResourceGenerateRequest req) {
         List<AgentMessage> progress = new ArrayList<>();
         String topic = req.topic();
         Long studentId = Long.parseLong(req.studentId());

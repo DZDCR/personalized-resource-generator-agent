@@ -5,8 +5,11 @@ import com.example.learning.common.ApiResult;
 import com.example.learning.dto.request.ResourceGenerateRequest;
 import com.example.learning.dto.response.GenerateTaskResponse;
 import com.example.learning.dto.response.ResourceSummary;
+import com.example.learning.dto.response.TaskStatusResponse;
 import com.example.learning.entity.ResourceEntity;
 import com.example.learning.service.ResourceService;
+import com.example.learning.service.ResourceTaskProducer;
+import com.example.learning.service.TaskStatusService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -23,10 +26,27 @@ public class ResourceController {
 
     private final Orchestrator orchestrator;
     private final ResourceService resourceService;
+    private final ResourceTaskProducer taskProducer;
+    private final TaskStatusService taskStatusService;
 
-    /** 提交多智能体生成任务（异步），立即返回任务号。 */
+    /**
+     * 提交生成任务：走 RabbitMQ 队列（生产推荐路径）。
+     * 接口只做入队，立即返回 taskId，前端通过 WebSocket 获取进度。
+     */
     @PostMapping("/generate")
     public ApiResult<GenerateTaskResponse> generate(@Valid @RequestBody ResourceGenerateRequest request) {
+        return ApiResult.success(taskProducer.submit(request));
+    }
+
+    /** 查询任务状态（Redis），可用于轮询兜底。 */
+    @GetMapping("/task/{taskId}")
+    public ApiResult<TaskStatusResponse> taskStatus(@PathVariable String taskId) {
+        return ApiResult.success(taskStatusService.get(taskId));
+    }
+
+    /** 直接异步执行（不经队列），用于对比或队列不可用时降级。 */
+    @PostMapping("/generate-direct")
+    public ApiResult<GenerateTaskResponse> generateDirect(@Valid @RequestBody ResourceGenerateRequest request) {
         return ApiResult.success(orchestrator.start(request));
     }
 
