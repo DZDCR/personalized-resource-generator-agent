@@ -19,6 +19,12 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  servlet:
+    multipart:
+      # 大文件分片上传：单个分片上限，整体请求上限
+      max-file-size: 100MB
+      max-request-size: 200MB
+      file-size-threshold: 2MB
   data:
     redis:
       host: localhost
@@ -29,11 +35,13 @@ spring:
       password: learning123
   ai:
     openai:
+      # Key 通过环境变量 OPENAI_API_KEY 注入，切勿把真实 Key 写进本文件
+      # 默认走 DeepSeek 的 OpenAI 兼容接口（国内直连）；可用 OPENAI_BASE_URL 覆盖
       api-key: ${OPENAI_API_KEY:sk-placeholder}
-      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      base-url: ${OPENAI_BASE_URL:https://api.deepseek.com}
       chat:
         options:
-          model: gpt-4o-mini
+          model: ${OPENAI_MODEL:deepseek-chat}
           temperature: 0.7
 
 spring.rabbitmq:
@@ -41,6 +49,19 @@ spring.rabbitmq:
   port: 5672
   username: learning
   password: learning123
+  # 生产者确认：消息到达交换机/队列后回调，便于发现投递失败
+  publisher-confirm-type: correlated
+  publisher-returns: true
+  listener:
+    simple:
+      # 手动 ack：业务处理完才确认，避免消息提前丢失
+      acknowledge-mode: manual
+      # 每个消费者一次只预取 1 条，防止把任务全堆在单个实例内存里
+      prefetch: 1
+      concurrency: 1
+      max-concurrency: 3
+      # 拒绝消息不重回原队列（由我们在代码里决定重试或进 DLQ）
+      default-requeue-rejected: false
 
 app:
   qdrant:
@@ -48,16 +69,39 @@ app:
     port: 6333
     collection: learning_resources
   llm:
-    # 模型路由：长文档用大模型，画像/短对话用小模型
-    heavy-model: gpt-4o
-    light-model: gpt-4o-mini
+    # 模型路由：长文档用推理模型，画像/短对话用对话模型（DeepSeek）
+    heavy-model: deepseek-reasoner
+    light-model: deepseek-chat
     max-retries: 3
     timeout-sec: 120
   resources:
     # 生成资源的根目录
     storage-root: ./data/resources
+  file:
+    # 上传文件存储根目录：files/yyyyMM（已完成）、chunks/{fileKey}（分片临时目录）
+    storage-root: ./data/files
   path:
     checkpoint-pass-rate: 0.8
+  # 后端接口限流（网关之后的第二道保护）
+  rate-limit:
+    burst-capacity: 20      # 桶容量：允许的瞬时突发请求数
+    replenish-rate: 10      # 每秒补充令牌数 = 稳态 QPS
+    requested-tokens: 1     # 每个请求消耗的令牌数
+  # 消息队列消费参数
+  mq:
+    max-retry: 3            # 最大重试次数，超过进入死信队列
+    lease-seconds: 300      # 并发名额租约（持有者崩溃自动释放）
+    max-concurrent-llm: 3   # 同一时刻最多几个任务真正调用大模型
+  # 网关限流参数（与 gateway/application.yml 保持一致，供大屏展示）
+  gateway-rate-limit:
+    replenish-rate: 10
+    burst-capacity: 20
+    requested-tokens: 1
+  # 监控大屏读取 RabbitMQ 队列指标
+  rabbitmq:
+    management-url: ${RABBITMQ_MANAGEMENT_URL:http://localhost:15672}
+    username: ${RABBITMQ_USERNAME:learning}
+    password: ${RABBITMQ_PASSWORD:learning123}
 
 logging:
   level:

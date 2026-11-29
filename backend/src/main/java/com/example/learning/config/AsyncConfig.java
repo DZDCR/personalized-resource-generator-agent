@@ -17,4 +17,10 @@ public class AsyncConfig {
     public Executor resourceExecutor() {
         return Executors.newVirtualThreadPerTaskExecutor();
     }
+
+    /** 大文件分片后台重组执行器（虚拟线程，避免阻塞上传请求） */
+    @Bean("fileMergeExecutor")
+    public Executor fileMergeExecutor() {
+        return Executors.newVirtualThreadPerTaskExecutor();
+    }
 }

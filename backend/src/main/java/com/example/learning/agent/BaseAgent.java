@@ -3,7 +3,10 @@ package com.example.learning.agent;
 import com.example.learning.config.PromptLoader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -39,7 +42,7 @@ public abstract class BaseAgent {
      */
     protected <T> Optional<T> callEntity(String promptText, Class<T> type) {
         try {
-            T result = chatClient.prompt().user(promptText).call().entity(type);
+            T result = chatClient.prompt().messages(new UserMessage(promptText)).call().entity(type);
             return Optional.ofNullable(result);
         } catch (Exception e) {
             log.warn("agent[{}] structured call failed: {}", name(), e.getMessage());
@@ -52,10 +55,23 @@ public abstract class BaseAgent {
      */
     protected Optional<String> callText(String promptText) {
         try {
-            String result = chatClient.prompt().user(promptText).call().content();
+            String result = chatClient.prompt().messages(new UserMessage(promptText)).call().content();
             return Optional.ofNullable(result);
         } catch (Exception e) {
             log.warn("agent[{}] text call failed: {}", name(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 按完整消息列表调用 LLM，用于多轮对话（含 system / user / assistant）。
+     */
+    protected Optional<String> callMessages(List<Message> messages) {
+        try {
+            String result = chatClient.prompt().messages(messages).call().content();
+            return Optional.ofNullable(result);
+        } catch (Exception e) {
+            log.warn("agent[{}] chat call failed: {}", name(), e.getMessage());
             return Optional.empty();
         }
     }
