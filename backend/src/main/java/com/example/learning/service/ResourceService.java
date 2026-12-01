@@ -29,20 +29,24 @@ public class ResourceService {
     /** 将六类产物写入资源表，并留出向量入库钩子。 */
     @Transactional
     public void save(ResourceBundle bundle, ResourceBlueprint spec, Long studentId, String taskId) {
-        saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.DOC, bundle.doc());
-        saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.MINDMAP, bundle.mindmap());
-        saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.QUIZ, bundle.quiz());
-        saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.READING, bundle.reading());
-        saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.VIDEO_SCRIPT, bundle.video());
-        saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.CODE, bundle.code());
+        int saved = 0;
+        if (saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.DOC, bundle.doc())) saved++;
+        if (saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.MINDMAP, bundle.mindmap())) saved++;
+        if (saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.QUIZ, bundle.quiz())) saved++;
+        if (saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.READING, bundle.reading())) saved++;
+        if (saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.VIDEO_SCRIPT, bundle.video())) saved++;
+        if (saveOne(taskId, studentId, spec, ResourceEntity.ResourceType.CODE, bundle.code())) saved++;
+        // 汇总一条：taskId 能把这次生成的所有日志（各 Agent + 入库）串起来
+        log.info("资源入库完成 taskId={} studentId={} topic={} 成功={}/6",
+                taskId, studentId, spec.topic(), saved);
         // TODO: encodeToVector(bundle, spec)  // Qdrant 语义入库
     }
 
-    private void saveOne(String taskId, Long studentId, ResourceBlueprint spec,
-                         ResourceEntity.ResourceType type, Object product) {
+    private boolean saveOne(String taskId, Long studentId, ResourceBlueprint spec,
+                            ResourceEntity.ResourceType type, Object product) {
         if (product == null) {
             log.warn("task {} missing resource type {}", taskId, type);
-            return;
+            return false;
         }
         ResourceEntity entity = new ResourceEntity();
         entity.setTaskId(taskId);
@@ -53,6 +57,7 @@ public class ResourceService {
         entity.setContentJson(jsonUtils.write(product));
         entity.setMetaJson(jsonUtils.write(spec.knowledgePoints()));
         resourceRepository.save(entity);
+        return true;
     }
 
     public List<ResourceSummary> listByStudent(Long studentId) {

@@ -94,6 +94,7 @@ public class ImService {
         conv = conversationRepository.save(conv);
         addMember(conv.getId(), me, "OWNER");
         addMember(conv.getId(), peer, "MEMBER");
+        log.info("创建私聊会话 conversationId={} 发起人={} 对方={}", conv.getId(), userId, peerId);
         return toSummary(conv, memberRepository.findByConversationIdAndUserId(conv.getId(), userId).orElseThrow());
     }
 
@@ -128,6 +129,8 @@ public class ImService {
             StudentEntity student = id.equals(ownerId) ? owner : requireStudent(id);
             addMember(conv.getId(), student, id.equals(ownerId) ? "OWNER" : "MEMBER");
         }
+        log.info("创建群聊会话 conversationId={} 群主={} 标题={} 成员数={}",
+                conv.getId(), ownerId, groupTitle, uniqueIds.size());
         return toSummary(conv, memberRepository.findByConversationIdAndUserId(conv.getId(), ownerId).orElseThrow());
     }
 
@@ -151,7 +154,11 @@ public class ImService {
         ChatConversationEntity conv = conversationRepository.findByIdForUpdate(conversationId)
                 .orElseThrow(() -> new BizException(404, "会话不存在"));
         ChatMemberEntity sender = memberRepository.findByConversationIdAndUserId(conversationId, senderId)
-                .orElseThrow(() -> new BizException(403, "你不是该会话成员"));
+                .orElseThrow(() -> {
+                    // 非成员尝试发消息属于越权，用 WARN 单独标记，便于在日志页按级别筛出来
+                    log.warn("发送被拒绝：非会话成员 conversationId={} senderId={}", conversationId, senderId);
+                    return new BizException(403, "你不是该会话成员");
+                });
 
         // 幂等处理：客户端重连或重试会带相同 clientMsgId，直接返回已落库的消息，避免重复发送。
         Optional<ChatMessageEntity> existing = messageRepository.findBySenderIdAndClientMsgId(senderId, clientMsgId);
@@ -160,6 +167,8 @@ public class ImService {
             if (!Objects.equals(message.getConversationId(), conversationId)) {
                 throw new BizException(409, "clientMsgId 已用于其他会话");
             }
+            log.info("消息幂等命中，直接返回已落库记录 senderId={} clientMsgId={} seq={}",
+                    senderId, clientMsgId, message.getSeq());
             return toDto(message);
         }
 
@@ -181,6 +190,16 @@ public class ImService {
         message.setContent(text);
         message.setCreatedAt(now);
         message = messageRepository.save(message);
+
+        // 落库后立刻记一条：学号、会话、seq、消息长度。
+        // 学号要单独查一次——日志是给人看的，界面和文档里出现的是 demo-001，不是内部主键 1；
+        // 只记 senderId 的话，用户按学号搜永远是空结果。
+        // 不带消息正文，避免聊天内容进入日志文件（隐私），需要正文时按 seq 查库。
+        String senderNo = studentRepository.findById(senderId)
+                .map(StudentEntity::getStudentNo)
+                .orElse("-");
+        log.info("消息已保存 conversationId={} seq={} studentId={} 学号={} 姓名={} 长度={}",
+                conversationId, seq, senderId, senderNo, sender.getDisplayName(), text.length());
         return toDto(message);
     }
 
@@ -220,6 +239,9 @@ public class ImService {
         // 已读游标只能前进；且不能超过会话当前最大 seq，防止客户端传入越界值。
         long clamped = Math.max(0, Math.min(seq, conv.getLastSeq() == null ? 0 : conv.getLastSeq()));
         if (clamped > member.getLastReadSeq()) {
+            // 已读游标更新很频繁，用 DEBUG：排查时能开，平时不占缓冲
+            log.debug("已读游标前进 conversationId={} userId={} {} -> {}",
+                    conversationId, userId, member.getLastReadSeq(), clamped);
             member.setLastReadSeq(clamped);
             memberRepository.save(member);
         }

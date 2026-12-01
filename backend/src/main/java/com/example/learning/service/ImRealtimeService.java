@@ -36,6 +36,9 @@ public class ImRealtimeService {
         List<Long> memberIds = imService.memberIds(conversationId);
         String frame = frame("message.new", null, message);
         sessionRegistry.broadcast(memberIds, frame, originSessionId);
+        // 与「消息已保存」成对出现：一个证明落库，一个证明推送。少了哪条，问题就出在哪一段
+        log.info("消息已广播 conversationId={} seq={} studentId={} 接收者={}",
+                conversationId, message.seq(), senderId, memberIds);
         return message;
     }
 
