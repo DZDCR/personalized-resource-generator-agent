@@ -43,18 +43,23 @@ start-frontend.bat
 ### 方式一：一键启动脚本
 
 ```bash
-# Windows
-run.bat
+# 全部启动：基础设施 + 后端 + 前端（各开一个窗口）
+start-all.bat
 
-# Linux/Mac
-chmod +x run.sh && ./run.sh
+# 只启动基础设施，后端自己在 IDEA 里跑（推荐开发时用，避免 8080 被脚本占用）
+start-infra.bat
 ```
+
+> 这两个脚本会拉起 **postgres / redis / rabbitmq / neo4j / qdrant / rustfs / tusd** 七个容器，
+> 并用端口探测等待就绪（不再靠固定 sleep）。
+> `rustfs` 与 `tusd` 是文件上传的必需项，漏掉会出现「小文件能传、大文件传一半失败」，
+> 且后端日志里查不到任何 tus 记录 —— 因为 tus 由浏览器直连 tusd，不经过后端。
 
 ### 方式二：手动启动
 
 ```bash
-# 1. 启动基础设施
-docker compose -f docker/docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant
+# 1. 启动基础设施（注意包含 rustfs 与 tusd）
+docker compose -f docker/docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant rustfs tusd
 
 # 2. 配置环境变量
 export OPENAI_API_KEY=sk-xxxx   # 你的 OpenAI 或兼容 API Key

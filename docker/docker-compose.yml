@@ -188,3 +188,11 @@ volumes:
   redis_data:
   neo4j_data:
   qdrant_data:
+  # rustfs 服务声明了 4 个数据卷（RUSTFS_VOLUMES=/data/rustfs{0...3}），
+  # 这里必须逐一列出，否则 compose 会报 "undefined volume rustfs_data_0" 直接拒绝启动
+  rustfs_data_0:
+  rustfs_data_1:
+  rustfs_data_2:
+  rustfs_data_3:
+  # RustFS 自身的运行日志目录（RUSTFS_OBS_LOG_DIRECTORY=/app/logs）
+  rustfs_logs:

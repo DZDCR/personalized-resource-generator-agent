@@ -30,3 +30,6 @@ application-local.yml
 # 日志
 *.log
 logs/
+
+# 运行期生成物（日志、生成资源）
+data/

@@ -1,0 +1,68 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+
+REM ===========================================================================
+REM  Learning Multi-Agent System - one-click start (infra + backend + frontend)
+REM
+REM  Difference from start-infra.bat:
+REM    this one also opens backend/frontend windows; good for "just run it".
+REM    When debugging the backend inside IDEA, use start-infra.bat instead so
+REM    port 8080 is not taken by a script-started JVM.
+REM
+REM  Requires: Docker Desktop, JDK 21, Maven, Node 20+
+REM ===========================================================================
+
+echo ========================================
+echo  Learning System - start everything
+echo ========================================
+echo  infra    : postgres redis rabbitmq neo4j qdrant rustfs tusd
+echo  backend  : http://localhost:8080
+echo  frontend : http://localhost:5173
+echo  logs UI  : http://localhost:5173/logs
+echo ========================================
+echo.
+
+REM Node.js install dir is not always on PATH
+if exist "C:\Program Files\nodejs\npm.cmd" set "PATH=C:\Program Files\nodejs;%PATH%"
+
+where docker >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] docker not found. Start Docker Desktop first.
+  pause
+  exit /b 1
+)
+
+echo [1/3] Starting infrastructure...
+REM rustfs and tusd are REQUIRED by the upload path. Without them the symptom is
+REM "small files upload fine, large files fail midway" with no tus entry in the
+REM backend log at all, because tusd is hit directly by the browser.
+docker compose -f docker\docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant rustfs tusd
+if errorlevel 1 (
+  echo [ERROR] docker compose failed. Is Docker Desktop running?
+  pause
+  exit /b 1
+)
+
+echo      Waiting for 5432 / 6379 / 9000 / 1080 ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-ports.ps1" -Ports 5432,6379,9000,1080
+
+echo.
+echo [2/3] Starting backend in a new window ^(first build takes ~30s^)...
+start "learning-backend" cmd /k "cd /d %~dp0backend && powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1"
+
+echo [3/3] Starting frontend in a new window...
+start "learning-frontend" cmd /k "cd /d %~dp0frontend && npm run dev"
+
+echo.
+echo ========================================
+echo  All started.
+echo    frontend : http://localhost:5173
+echo    backend  : http://localhost:8080
+echo    logs UI  : http://localhost:5173/logs
+echo.
+echo  The upload bucket is created on first backend boot.
+echo  If the backend window reports an error, read its first exception line.
+echo ========================================
+pause
+endlocal
