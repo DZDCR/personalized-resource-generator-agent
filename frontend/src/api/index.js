@@ -65,3 +65,52 @@ export function createImGroup(payload) {
 export function createImDirect(payload) {
   return request.post('/im/conversations/direct', payload)
 }
+
+// ---------------------------------------------------------------------------
+// 日志框架（自研实现，见 backend/.../logging）
+// ---------------------------------------------------------------------------
+
+/** 查询最近日志：level 为最小级别，afterSeq 用于增量拉取 */
+export function queryLogs(params) {
+  return request.get('/logs', { params })
+}
+
+/** 框架运行状态：级别、缓冲水位、异步队列积压与丢弃量 */
+export function getLogStats() {
+  return request.get('/logs/stats')
+}
+
+/** 清空页面缓冲（不影响文件日志） */
+export function clearLogs() {
+  return request.delete('/logs')
+}
+
+/** 运行期修改某个包/类的日志级别 */
+export function setLogLevel(name, level) {
+  return request.post('/logs/level', null, { params: { name, level } })
+}
+
+/** 打一条指定级别的演示日志 */
+export function writeDemoLog(payload) {
+  return request.post('/logs/demo', payload)
+}
+
+/** 模拟一次完整的资源生成链路（多 logger + 多级别 + 异常 + 同一 traceId） */
+export function runDemoScenario() {
+  return request.post('/logs/demo/scenario')
+}
+
+/** 抛出未捕获异常，验证堆栈捕获与全局异常处理 */
+export function throwDemoException() {
+  return request.post('/logs/demo/exception')
+}
+
+/** 批量写日志，观察环形缓冲淘汰与异步队列表现 */
+export function burstDemoLogs(count) {
+  return request.post('/logs/demo/burst', null, { params: { count } })
+}
+
+/** 查看各级别的实际生效值（演示级别继承） */
+export function getLogLevels() {
+  return request.get('/logs/demo/levels')
+}

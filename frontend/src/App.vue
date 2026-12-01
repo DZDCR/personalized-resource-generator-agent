@@ -8,6 +8,7 @@
         <el-menu-item index="/upload">资料上传</el-menu-item>
         <el-menu-item index="/path">学习路径</el-menu-item>
         <el-menu-item index="/dashboard">效果评估</el-menu-item>
+        <el-menu-item index="/logs">日志控制台</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
