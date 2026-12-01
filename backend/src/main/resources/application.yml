@@ -2,6 +2,12 @@ server:
   port: 8080
 
 spring:
+  config:
+    # 自研日志框架的配置单独放在 logging.yml。
+    # 日志是横切关注点，和业务配置混在一个文件里时，任何人改数据源/上传参数
+    # 都会和日志段落产生 diff 冲突；拆出去后这里只剩一行引用。
+    # optional: 保证文件缺失时回落到代码里的默认值，而不是启动失败。
+    import: optional:classpath:logging.yml
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration
@@ -67,6 +73,7 @@ app:
     light-model: deepseek-chat
     max-retries: 3
     timeout-sec: 120
+
   resources:
     # 生成资源的根目录
     storage-root: ./data/resources

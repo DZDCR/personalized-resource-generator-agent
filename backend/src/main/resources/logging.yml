@@ -1,0 +1,50 @@
+# =============================================================================
+# 自研日志框架配置（com.example.learning.logging）
+#
+# 由 application.yml 的 spring.config.import 引入，独立成文件的原因：
+# 日志是横切关注点，几乎所有模块都会碰它；和业务配置放在同一个 yml 里，
+# 任何一次数据源/上传参数调整都可能和日志段落产生合并冲突。
+#
+# 关闭方式：enabled: false —— 框架完全退出，回落到 Spring Boot 默认的 logback，
+# 不需要删除任何代码。
+# =============================================================================
+app:
+  logging:
+    enabled: true
+
+    # 全局最低级别；单条日志是否输出只看这一处
+    level: ${APP_LOG_LEVEL:INFO}
+
+    levels:
+      # 按包名覆盖，整棵子树生效（演示级别继承）
+      com.example.learning.agent: DEBUG
+      # 日志控制台「打一条日志」按钮专用：保证选 DEBUG 时也能真的看到
+      com.example.learning.demo: DEBUG
+
+    console:
+      enabled: true
+      # Windows 部分终端不识别 ANSI，默认关闭颜色
+      color: false
+
+    file:
+      enabled: true
+      # 统一落在项目内 data/logs，不写系统临时目录（临时目录在 C 盘）
+      dir: ./data/logs
+      name: app
+      max-file-size-mb: 10
+      max-history-days: 7
+
+    memory:
+      # 环形缓冲容量：决定页面能回看多少条，不随运行时间增长
+      capacity: 2000
+
+    async:
+      # 日志写入走异步队列，队列满即丢弃，绝不阻塞业务线程
+      enabled: true
+      queue-capacity: 8192
+
+    capture:
+      # 把现有 @Slf4j / Spring 内部 / 第三方库的日志也捕获到页面
+      # 只进内存缓冲，不重复写控制台和文件（那些 logback 已经做了）
+      enabled: true
+      level: INFO
