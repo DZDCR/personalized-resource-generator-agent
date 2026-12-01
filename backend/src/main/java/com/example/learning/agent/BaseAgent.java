@@ -36,13 +36,23 @@ public abstract class BaseAgent {
 
     /**
      * 调用 LLM 并结构化解析为指定类型（Spring AI 内置 JSON Schema 校验）。
+     *
+     * <p>埋点放在基类：9 个 Agent 全部经由这里调模型，一处改动就能让「谁在什么时间调了多久、
+     * 有没有拿到结果」全部落到日志里。这是多智能体系统最需要观测的位置 ——
+     * Agent 内部是黑盒，唯一能看到的就是「进出」。
+     *
+     * <p>只记 prompt 长度不记正文：prompt 里包含学生画像和原始问题，属于隐私数据。
      */
     protected <T> Optional<T> callEntity(String promptText, Class<T> type) {
+        long startNanos = System.nanoTime();
+        log.debug("agent[{}] 请求 LLM 结构化={} prompt={}字符", name(), type.getSimpleName(), lengthOf(promptText));
         try {
             T result = chatClient.prompt().user(promptText).call().entity(type);
+            log.info("agent[{}] LLM 返回 结构化={} 有结果={} 耗时={}ms",
+                    name(), type.getSimpleName(), result != null, elapsedMillis(startNanos));
             return Optional.ofNullable(result);
         } catch (Exception e) {
-            log.warn("agent[{}] structured call failed: {}", name(), e.getMessage());
+            log.warn("agent[{}] structured call failed: {} 耗时={}ms", name(), e.getMessage(), elapsedMillis(startNanos));
             return Optional.empty();
         }
     }
@@ -51,12 +61,24 @@ public abstract class BaseAgent {
      * 调用 LLM 获取纯文本。
      */
     protected Optional<String> callText(String promptText) {
+        long startNanos = System.nanoTime();
+        log.debug("agent[{}] 请求 LLM 文本 prompt={}字符", name(), lengthOf(promptText));
         try {
             String result = chatClient.prompt().user(promptText).call().content();
+            log.info("agent[{}] LLM 返回 文本 字数={} 耗时={}ms",
+                    name(), result == null ? 0 : result.length(), elapsedMillis(startNanos));
             return Optional.ofNullable(result);
         } catch (Exception e) {
-            log.warn("agent[{}] text call failed: {}", name(), e.getMessage());
+            log.warn("agent[{}] text call failed: {} 耗时={}ms", name(), e.getMessage(), elapsedMillis(startNanos));
             return Optional.empty();
         }
+    }
+
+    private static int lengthOf(String text) {
+        return text == null ? 0 : text.length();
+    }
+
+    private static long elapsedMillis(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000;
     }
 }

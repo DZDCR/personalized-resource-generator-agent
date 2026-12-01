@@ -60,9 +60,13 @@ public class Orchestrator {
     }
 
     private List<AgentMessage> run(String taskId, ResourceGenerateRequest req) {
+        long startNanos = System.nanoTime();
         List<AgentMessage> progress = new ArrayList<>();
         String topic = req.topic();
         Long studentId = Long.parseLong(req.studentId());
+
+        log.info("资源生成开始 taskId={} studentId={} topic={} 期望类型={}",
+                taskId, studentId, topic, req.resourceTypes());
 
         // Step1 设计蓝图
         progress.add(AgentMessage.of(taskId, designer.name(), "RUNNING", topic, "解析需求与画像", 0));
@@ -106,6 +110,7 @@ public class Orchestrator {
         AgentMessage allDone = AgentMessage.of(taskId, "orchestrator", "DONE", spec.topic(), "全部资源已入库", 0);
         broadcast(taskId, allDone);
         progress.add(allDone);
+        log.info("资源生成完成 taskId={} 耗时={}ms", taskId, (System.nanoTime() - startNanos) / 1_000_000);
         return progress;
     }
 

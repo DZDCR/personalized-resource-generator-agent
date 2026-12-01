@@ -34,7 +34,10 @@ public class KnowledgeGraphService {
     public List<String> prerequisiteClosure(String target) {
         List<String> result = new ArrayList<>();
         collect(target, result, new ArrayList<>());
-        return result.stream().distinct().toList();
+        List<String> distinct = result.stream().distinct().toList();
+        // 图算法被路径规划调用，属于内部细节：DEBUG 级别，排查路径异常时再打开
+        log.debug("前置闭包计算 target={} 先修数={} 明细={}", target, distinct.size(), distinct);
+        return distinct;
     }
 
     private void collect(String node, List<String> acc, List<String> visiting) {

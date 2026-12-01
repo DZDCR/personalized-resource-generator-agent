@@ -21,10 +21,12 @@ public class ChatService {
     public Map<String, Object> handleDialogue(Long studentId, String message) {
         String profileJson = profileService.getProfileJson(studentId);
         boolean profileMature = !"{}".equals(profileJson);
+        // 对话是首页最高频的操作，两条分支都要留痕：只记模式与长度，不记原文（学生隐私）
+        log.info("对话请求 studentId={} 模式={} 消息长度={}",
+                studentId, profileMature ? "TUTORING" : "PROFILE_BUILDING", message == null ? 0 : message.length());
 
         if (!profileMature) {
             // TODO: 调用 ProfileAgent.extract，应用画像更新，返回 replyToStudent
-            log.info("profile-building mode for student {}", studentId);
             return Map.of(
                     "mode", "PROFILE_BUILDING",
                     "reply", "好的，我们先聊聊你的情况吧！请问你是哪个专业的学生？"

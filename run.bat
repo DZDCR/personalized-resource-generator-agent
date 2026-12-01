@@ -27,40 +27,10 @@ goto MENU
 
 :START
 echo.
-where docker >nul 2>nul
-if %errorlevel%==0 (
-  echo [1/4] Starting infrastructure via docker compose ...
-  docker compose -f docker\docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant
-  echo Waiting for databases ...
-  timeout /t 10 /nobreak >nul
-) else (
-  echo [1/4] docker not found - skip infrastructure
-)
-
-where mvn >nul 2>nul
-if %errorlevel%==0 (
-  echo [2/4] Starting backend on port 8080 ...
-  start "learning-backend" cmd /k "cd /d %~dp0backend && set OPENAI_API_KEY=sk-xxxx && powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1"
-) else (
-  echo [2/4] mvn not found - skip backend
-)
-
-where node >nul 2>nul
-if %errorlevel%==0 (
-  echo [3/4] Starting frontend on port 5173 ...
-  start "learning-frontend" cmd /k "cd /d %~dp0frontend && npm run dev"
-) else (
-  echo [3/4] node not found - skip frontend
-)
-
-echo [4/4] Done.
-echo.
-echo ========================================
-echo  Frontend: http://localhost:5173
-echo  Backend:  http://localhost:8080
-echo  Set a real OPENAI_API_KEY before using backend AI features.
-echo ========================================
-pause
+REM Startup logic lives ONLY in start-all.bat.
+REM A second copy here is exactly what made this script miss rustfs/tusd:
+REM someone updated one place and forgot the other.
+call "%~dp0start-all.bat"
 goto MENU
 
 :CREATE
