@@ -1,6 +1,7 @@
 # 数据字典
 
-> 与 `backend/.../entity/*.java` 一一对应。改表结构必须同步本文件 + Entity。
+> 与 `backend/.../entity/*.java` 一一对应。建表/迁移统一由 Flyway 执行
+> `backend/src/main/resources/db/migration/V1__init_mysql.sql`；改表结构必须同步本文件 + Entity + 新迁移脚本。
 
 ## 通用约定
 

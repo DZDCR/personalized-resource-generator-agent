@@ -226,7 +226,7 @@ npm install && npm run dev
 ```
 
 MySQL 默认连接：`localhost:3306/learning`，用户 `learning`，密码 `learning123`。
-首次启动自动建表并写入内置角色/权限/演示账号（仅当 `auth_role` 为空）。
+首次启动由 Flyway 执行 `db/migration/V1__init_mysql.sql` 建表，再写入内置角色/权限/演示账号（仅当 `auth_role` 为空）。
 
 ### 8.2 独立 RBAC 演示（MySQL，无需 Redis/Neo4j/RabbitMQ）
 
@@ -266,6 +266,6 @@ npm run dev
 - 用 Redis 替换 Caffeine（验证码、限流、SSO code），支持多实例。
 - 接入真实 SMTP/短信网关；补充邮件模板与频控。
 - 接入真实 IdP，校验 `id_token` 签名/issuer/audience/nonce，删除演示自动同意。
-- 为 `auth_*` 表增加 Flyway/Liquibase 迁移与索引评审。
+- 已使用 Flyway 管理 `auth_*` 表和业务表 DDL；后续结构变更通过新增迁移脚本完成。
 - 将现有业务接口逐步纳入 `@PreAuthorize`，当前为兼容旧前端仅保护 `/api/auth/**`、`/api/admin/**`。
 - 增加登录风控（设备指纹、异地提醒）、审计日志归档与告警。

@@ -77,6 +77,15 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Flyway：MySQL 建表统一放在 db/migration 的 SQL 迁移中 -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
 
         <!-- R2DBC SPI (needed to prevent class loading errors during autoconfig condition evaluation) -->
         <dependency>

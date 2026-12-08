@@ -58,7 +58,9 @@ FLUSH PRIVILEGES;
 docker compose -f docker/docker-compose.yml up -d mysql
 ```
 
-应用启动时会通过 JPA `ddl-auto: update` 自动建表。
+应用启动时会通过 **Flyway** 执行
+[V1__init_mysql.sql](<D:/deepseek/personalized-resource-generator-agent/backend/src/main/resources/db/migration/V1__init_mysql.sql>)
+自动建表；JPA 的 `ddl-auto` 已设为 `none`，不再由 Hibernate 生成 DDL。
 
 ### 一键启动聊天演示（需本地 MySQL）
 
@@ -156,7 +158,7 @@ npm run dev
 # Linux/macOS: VITE_API_TARGET=http://localhost:8081 npm run dev
 ```
 
-首次启动自动建表并写入演示账号。内置角色只保留 **学生、系统管理员、安全审计员** 三个，
+首次启动由 Flyway 建表并写入演示账号。内置角色只保留 **学生、系统管理员、安全审计员** 三个，
 教师/审核员/发布员等业务角色请登录 `admin / Admin@12345` 后在权限中心自行创建。
 完整模型见 [RBAC3 设计](docs/rbac3-design.md)。
 
@@ -222,6 +224,8 @@ learning-agent-system/
 │           ├── application.yml          # 数据库/Redis/Neo4j/Qdrant/Spring AI 配置
 │           ├── application-demo.yml     # 聊天演示：MySQL + 自动种子数据
 │           ├── application-rbac-demo.yml# RBAC3 独立演示配置（MySQL）
+│           ├── db/migration/             # Flyway MySQL 建表/迁移 SQL
+│           │   └── V1__init_mysql.sql   # 全部表结构
 │           └── prompt/                  # 9 个 Prompt 模板（.md，支持热更新）
 │
 ├── frontend/                            # Vue3 + Vite 前端
@@ -280,7 +284,7 @@ cd backend && mvn test
 | Neo4j 真实图谱 | 替换 KnowledgeGraphService 中的内存示例图 |
 | Qdrant 向量入库 | ResourceService.save() 中补充向量编码逻辑 |
 | 画像路径写入 | ProfileService.setAtPath() 实现 |
-| 数据库迁移 | 引入 Flyway/Liquibase 管理 DDL |
+| 数据库迁移 | 已使用 Flyway 管理 MySQL DDL（`db/migration`） |
 | Swagger | 集成 springdoc-openapi 自动生成接口文档 |
 | 聊天大群扩散 | 当前为单实例 MVP；大群可演进为读扩散 + 在线信号推送 |
 | 聊天推送 | 离线厂商推送、图片/文件消息、消息搜索尚未接入 |
