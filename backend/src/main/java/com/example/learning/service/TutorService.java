@@ -1,0 +1,40 @@
+package com.example.learning.service;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * 辅导服务骨架：多模态答疑组装（加分项）。
+ * 生产实现：问题分类 → TutorAgent 生成 → 文字+图解+代码差异&视频片段拼接。
+ */
+@Slf4j
+@Service
+public class TutorService {
+
+    public Map<String, Object> answer(Long studentId, String question) {
+        String type = classify(question);
+        // 只记分类和长度，不记问题原文：学生提问可能包含个人信息
+        log.info("答疑请求 studentId={} 类型={} 问题长度={}", studentId, type, question == null ? 0 : question.length());
+
+        // 不能用 Map.of：它不接受 null 值，visualBlock 为 null 时会直接抛 NPE，
+        // 表现为答疑接口 500 —— 这类"看起来是业务错、其实是集合 API 约束"的坑要写清楚
+        Map<String, Object> reply = new LinkedHashMap<>();
+        reply.put("type", type);
+        reply.put("text", "骨架阶段占位解答，" + question);
+        reply.put("visualBlock", null);
+        return reply;
+    }
+
+    private String classify(String question) {
+        if (question.contains("报错") || question.contains("代码") || question.contains("编译")) {
+            return "code";
+        }
+        if (question.contains("怎么算") || question.contains("推导") || question.contains("为什么等于")) {
+            return "calculation";
+        }
+        return "concept";
+    }
+}
