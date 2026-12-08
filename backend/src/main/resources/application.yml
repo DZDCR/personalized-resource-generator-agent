@@ -12,6 +12,8 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcTransactionManagerAutoConfiguration
+  elasticsearch:
+    uris: http://127.0.0.1:9200
   application:
     name: learning-agent-system
   servlet:
@@ -25,10 +27,10 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:5432/learning
-    username: learning
-    password: learning123
-    driver-class-name: org.postgresql.Driver
+    url: jdbc:mysql://localhost:3306/learning?useSSL=false&serverTimezone=Asia/Shanghai
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
       ddl-auto: update
@@ -36,6 +38,7 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        dialect: org.hibernate.dialect.MySQL8Dialect
   data:
     redis:
       host: localhost
