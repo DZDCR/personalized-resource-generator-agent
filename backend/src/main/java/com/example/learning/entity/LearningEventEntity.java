@@ -25,7 +25,7 @@ public class LearningEventEntity {
     @Column(length = 64)
     private String eventType;
 
-    @Column(columnDefinition = "jsonb")
+    @Lob
     private String payloadJson;
 
     private Instant createdAt;

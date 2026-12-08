@@ -12,10 +12,11 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:5432/learning
+    # MySQL 8.x；createDatabaseIfNotExist 便于本地首次启动自动建库
+    url: jdbc:mysql://localhost:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
     username: learning
     password: learning123
-    driver-class-name: org.postgresql.Driver
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
       ddl-auto: update

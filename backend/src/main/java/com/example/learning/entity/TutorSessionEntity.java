@@ -21,7 +21,7 @@ public class TutorSessionEntity {
     private Long studentId;
 
     /** 对话 JSON 数组 */
-    @Column(columnDefinition = "jsonb")
+    @Lob
     private String messagesJson;
 
     /** 是否已解决 */

@@ -30,7 +30,7 @@ echo.
 where docker >nul 2>nul
 if %errorlevel%==0 (
   echo [1/4] Starting infrastructure via docker compose ...
-  docker compose -f docker\docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant
+  docker compose -f docker\docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant
   echo Waiting for databases ...
   timeout /t 10 /nobreak >nul
 ) else (

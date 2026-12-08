@@ -1,22 +1,26 @@
 version: "3.8"
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: learning-postgres
+  mysql:
+    image: mysql:8.0
+    container_name: learning-mysql
     environment:
-      POSTGRES_DB: learning
-      POSTGRES_USER: learning
-      POSTGRES_PASSWORD: learning123
+      MYSQL_DATABASE: learning
+      MYSQL_USER: learning
+      MYSQL_PASSWORD: learning123
+      MYSQL_ROOT_PASSWORD: root123
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - mysql_data:/var/lib/mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U learning"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ulearning -plearning123 --silent"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7-alpine
@@ -62,7 +66,7 @@ services:
       dockerfile: ../docker/Dockerfile.backend
     container_name: learning-backend
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/learning
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
       SPRING_DATASOURCE_USERNAME: learning
       SPRING_DATASOURCE_PASSWORD: learning123
       SPRING_DATA_NEO4J_URI: bolt://neo4j:7687
@@ -75,7 +79,7 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
 
   frontend:
@@ -89,7 +93,7 @@ services:
       - backend
 
 volumes:
-  pg_data:
+  mysql_data:
   redis_data:
   neo4j_data:
   qdrant_data:

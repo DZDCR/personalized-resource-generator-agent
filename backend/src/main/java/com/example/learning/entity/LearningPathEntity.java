@@ -25,7 +25,7 @@ public class LearningPathEntity {
     private String targetTopic;
 
     /** 路径 JSON（节点序列 + 资源id） */
-    @Column(columnDefinition = "jsonb")
+    @Lob
     private String planJson;
 
     /** 版本号 */

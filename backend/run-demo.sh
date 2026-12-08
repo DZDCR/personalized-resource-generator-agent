@@ -7,5 +7,5 @@ mvn -q -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=target/
 
 CP="target/classes:$(cat target/cp.txt)"
 export SPRING_PROFILES_ACTIVE=demo
-echo "Starting learning-agent-system with demo profile (H2, http://localhost:8080)..."
+echo "Starting learning-agent-system with demo profile (MySQL, http://localhost:8080)..."
 java -cp "$CP" com.example.learning.LearningApplication

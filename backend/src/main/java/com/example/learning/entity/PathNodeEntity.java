@@ -30,7 +30,7 @@ public class PathNodeEntity {
     private String topic;
 
     /** 该节点推荐资源 id 列表（JSON 数组） */
-    @Column(columnDefinition = "jsonb")
+    @Lob
     private String resourceIds;
 
     @Enumerated(EnumType.STRING)

@@ -19,7 +19,7 @@
 - 在现有「个性化资源生成与学习多智能体系统」中新增独立 `auth` 模块，不侵入原有学习业务。
 - 认证交给 **Spring Security**（`SecurityFilterChain`、`DaoAuthenticationProvider`、`AuthenticationManager`、JWT Resource Server）。
 - 授权交给 **Spring Security Method Security**（`@PreAuthorize` + JWT 中的 `perms` Authority）。
-- 数据使用 **Spring Data JPA**，与现有 PostgreSQL 部署一致；测试用 H2 内存库，演示用 HSQLDB 文件库。
+- 数据使用 **Spring Data JPA**，运行环境统一为 **MySQL 8.0**；测试用 H2 内存库。
 - 前端使用现有 **Vue3 + Element Plus**，新增登录、注册、找回密码、权限中心页面。
 
 ## 2. 权限模型（RBAC3）
@@ -215,29 +215,30 @@ DSD 冲突返回业务码 `40901`，`data` 中带 `options`（用户可激活角
 
 ## 8. 运行方式
 
-### 8.1 集成到主应用（PostgreSQL）
+### 8.1 集成到主应用（MySQL）
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d postgres
+docker compose -f docker/docker-compose.yml up -d mysql
 cd backend
 mvn spring-boot:run
 cd ../frontend
 npm install && npm run dev
 ```
 
+MySQL 默认连接：`localhost:3306/learning`，用户 `learning`，密码 `learning123`。
 首次启动自动建表并写入内置角色/权限/演示账号（仅当 `auth_role` 为空）。
 
-### 8.2 独立 RBAC 演示（HSQLDB 文件库，无需外部中间件）
+### 8.2 独立 RBAC 演示（MySQL，无需 Redis/Neo4j/RabbitMQ）
 
 ```bash
 cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=rbac-demo
 ```
 
-`rbac-demo` profile 使用 **HSQLDB 文件库** `backend/data/rbac.script`（另有 `.properties`），
-并在 `spring.autoconfigure.exclude` 中关闭 Redis/Neo4j/RabbitMQ；自建角色、用户和约束在重启后保留，
-删除 `backend/data` 可重置。停止后端建议按 `Ctrl+C` 或调用 `POST /actuator/shutdown`，让文件库正常落盘。
-启动的是主应用，登录/RBAC 接口不依赖外部中间件。后端 `http://localhost:8081`；前端：
+`rbac-demo` profile 使用 **MySQL 8.0** 的 `learning` 库，并在
+`spring.autoconfigure.exclude` 中关闭 Redis/Neo4j/RabbitMQ；自建角色、用户和约束在重启后保留。
+需要重置时停止后端并执行 `DROP DATABASE learning;`，再启动会重新建库并写入种子数据。
+启动的是主应用，登录/RBAC 接口不依赖 Redis/Neo4j/RabbitMQ。后端 `http://localhost:8081`；前端：
 
 ```bash
 cd frontend
