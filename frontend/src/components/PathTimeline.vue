@@ -37,5 +37,5 @@ function statusType(status) {
 
 <style scoped>
 .step-content { display: flex; align-items: center; gap: 8px; }
-.step-name { font-weight: 500; }
+.step-name { font-weight: var(--font-weight-medium); }
 </style>

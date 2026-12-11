@@ -25,7 +25,7 @@ function renderMap() {
   // markmap 渲染示例（实际引入需 npm install markmap-view）
   try {
     const tree = JSON.parse(props.jsonTree)
-    container.value.innerHTML = `<pre style="white-space:pre-wrap;font-size:12px">${JSON.stringify(tree, null, 2)}</pre>`
+    container.value.innerHTML = `<pre style="white-space:pre-wrap;font-size:var(--text-xs)">${JSON.stringify(tree, null, 2)}</pre>`
   } catch {
     container.value.innerHTML = `<pre>${props.jsonTree}</pre>`
   }
@@ -33,7 +33,7 @@ function renderMap() {
 </script>
 
 <style scoped>
-.mindmap-container { border: 1px solid #eee; border-radius: 8px; padding: 12px; min-height: 200px; }
-.empty { color: #999; text-align: center; padding: 40px; }
+.mindmap-container { border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); padding: 16px; min-height: 200px; }
+.empty { color: var(--color-text-muted); text-align: center; padding: 40px; }
 .mindmap { max-height: 600px; overflow: auto; }
 </style>

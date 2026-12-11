@@ -18,10 +18,10 @@ defineProps({ items: { type: Array, default: () => [] } })
 
 <style scoped>
 .progress-bar { display: flex; gap: 16px; flex-wrap: wrap; }
-.step { display: flex; align-items: center; gap: 4px; opacity: 0.5; }
-.step.DONE { opacity: 1; color: #67c23a; }
-.step.RUNNING { opacity: 1; color: #409eff; animation: pulse 1s infinite; }
-.step.FAILED { opacity: 1; color: #f56c6c; }
-.icon { font-weight: bold; }
+.step { display: flex; align-items: center; gap: 8px; opacity: 0.5; }
+.step.DONE { opacity: 1; color: var(--color-success); }
+.step.RUNNING { opacity: 1; color: var(--color-primary); animation: pulse 1s infinite; }
+.step.FAILED { opacity: 1; color: var(--color-danger); }
+.icon { font-weight: var(--font-weight-bold); }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
 </style>

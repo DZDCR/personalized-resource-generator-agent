@@ -17,7 +17,7 @@
 
 - 后端：Java 21 + Spring Boot 3.3 + Spring AI + Spring Data JPA + Qdrant + Neo4j + Redis + RabbitMQ
 - 前端：Vue3 + Vite + Pinia + Element Plus + WebSocket（进度推送 + 实时聊天）
-- 基础设施：PostgreSQL / Redis / RabbitMQ / Neo4j / Qdrant（docker-compose 一键启动）
+- 基础设施：MySQL 8 / Redis / RabbitMQ / Neo4j / Qdrant（docker-compose 一键启动）
 
 ## 快速开始
 
@@ -50,7 +50,7 @@ start-all.bat
 start-infra.bat
 ```
 
-> 这两个脚本会拉起 **postgres / redis / rabbitmq / neo4j / qdrant / rustfs / tusd** 七个容器，
+> 这两个脚本会拉起 **mysql / redis / rabbitmq / neo4j / qdrant / rustfs / tusd** 七个容器，
 > 并用端口探测等待就绪（不再靠固定 sleep）。
 > `rustfs` 与 `tusd` 是文件上传的必需项，漏掉会出现「小文件能传、大文件传一半失败」，
 > 且后端日志里查不到任何 tus 记录 —— 因为 tus 由浏览器直连 tusd，不经过后端。
@@ -59,10 +59,16 @@ start-infra.bat
 
 ```bash
 # 1. 启动基础设施（注意包含 rustfs 与 tusd）
-docker compose -f docker/docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant rustfs tusd
+docker compose -f docker/docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant rustfs tusd
 
 # 2. 配置环境变量
 export OPENAI_API_KEY=sk-xxxx   # 你的 OpenAI 或兼容 API Key
+
+# 本机 MySQL：默认连接 localhost:3306/learning，首次启动自动建库
+# root 有密码时必须设置（Windows 用 set MYSQL_PASSWORD=...）
+export MYSQL_USERNAME=root
+export MYSQL_PASSWORD=你的MySQL密码
+# 可选：export MYSQL_HOST=localhost MYSQL_PORT=3306 MYSQL_DATABASE=learning
 
 # 3. 启动后端（需 JDK 21 + Maven 3.9+）
 cd backend
@@ -81,7 +87,7 @@ npm run dev
 
 ### 无 Docker 演示聊天（H2）
 
-只想先看聊天功能时，不需要启动 PostgreSQL 等基础设施：
+只想先看聊天功能时，不需要启动 MySQL 等基础设施：
 
 ```bat
 :: Windows

@@ -20,9 +20,9 @@ function copy() {
 </script>
 
 <style scoped>
-.code-block { background: #f6f8fa; border-radius: 6px; overflow: hidden; }
-.header { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; background: #e8e8e8; font-size: 12px; }
-.lang { font-weight: bold; }
-.copy-btn { border: none; background: #409eff; color: white; border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 12px; }
-.code { margin: 0; padding: 12px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+.code-block { background: var(--color-surface-soft); border-radius: var(--radius-sm); overflow: hidden; }
+.header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: var(--color-border-soft); font-size: var(--text-xs); }
+.lang { font-weight: var(--font-weight-bold); }
+.copy-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 var(--space-2); border: none; background: var(--color-primary); color: var(--color-on-primary); border-radius: var(--radius-sm); cursor: pointer; font-size: var(--text-xs); }
+.code { margin: 0; padding: 16px; overflow-x: auto; font-size: var(--text-xs); line-height: 1.6; }
 </style>

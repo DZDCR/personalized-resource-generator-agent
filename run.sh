@@ -5,7 +5,7 @@
 set -e
 
 echo "[1/4] 启动基础依赖..."
-docker compose -f docker/docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant
+docker compose -f docker/docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant
 
 echo "[2/4] 等待数据库就绪..."
 sleep 10

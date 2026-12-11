@@ -41,6 +41,8 @@ export const useImStore = defineStore('im', () => {
   const connecting = ref(false)
   const loading = ref(false)
   const loadingConversations = ref(false)
+  const conversationError = ref('')
+  const messageError = ref('')
   const draft = ref('')
   const outbox = ref(readOutbox())
 
@@ -95,6 +97,7 @@ export const useImStore = defineStore('im', () => {
   async function refreshInternal() {
     if (!studentId.value) return
     loadingConversations.value = true
+    conversationError.value = ''
     try {
       const res = await listImConversations(studentId.value)
       conversations.value = res.data || []
@@ -105,6 +108,9 @@ export const useImStore = defineStore('im', () => {
         messages.value = []
         if (conversations.value.length) await selectConversation(conversations.value[0])
       }
+    } catch (e) {
+      // 会话列表失败在侧栏就地展示，不把整个页面打成白屏
+      conversationError.value = e?.message || '会话列表加载失败'
     } finally {
       loadingConversations.value = false
     }
@@ -139,6 +145,7 @@ export const useImStore = defineStore('im', () => {
     activeId.value = conversation.id
     messages.value = []
     loading.value = true
+    messageError.value = ''
     try {
       const res = await getImMessages(conversation.id, studentId.value, 0, 50)
       messages.value = (res.data?.messages || []).map(normalizeMessage)
@@ -146,7 +153,8 @@ export const useImStore = defineStore('im', () => {
       if (summary && res.data?.lastSeq != null) summary.lastSeq = res.data.lastSeq
       await markReadNow()
     } catch (e) {
-      ElMessage.error(e.message || '加载消息失败')
+      // 错误由消息区内的重试块呈现，避免再叠一层 toast
+      messageError.value = e?.message || '加载消息失败'
     } finally {
       loading.value = false
     }
@@ -521,6 +529,8 @@ export const useImStore = defineStore('im', () => {
     connecting,
     loading,
     loadingConversations,
+    conversationError,
+    messageError,
     draft,
     outbox,
     activeConversation,

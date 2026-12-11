@@ -16,7 +16,7 @@ REM ===========================================================================
 echo ========================================
 echo  Learning System - start everything
 echo ========================================
-echo  infra    : postgres redis rabbitmq neo4j qdrant rustfs tusd
+echo  infra    : mysql redis rabbitmq neo4j qdrant rustfs tusd
 echo  backend  : http://localhost:8080
 echo  frontend : http://localhost:5173
 echo  logs UI  : http://localhost:5173/logs
@@ -37,15 +37,15 @@ echo [1/3] Starting infrastructure...
 REM rustfs and tusd are REQUIRED by the upload path. Without them the symptom is
 REM "small files upload fine, large files fail midway" with no tus entry in the
 REM backend log at all, because tusd is hit directly by the browser.
-docker compose -f docker\docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant rustfs tusd
+docker compose -f docker\docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant rustfs tusd
 if errorlevel 1 (
   echo [ERROR] docker compose failed. Is Docker Desktop running?
   pause
   exit /b 1
 )
 
-echo      Waiting for 5432 / 6379 / 9000 / 1080 ...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-ports.ps1" -Ports 5432,6379,9000,1080
+echo      Waiting for 3306 / 6379 / 9000 / 1080 ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-ports.ps1" -Ports 3306,6379,9000,1080
 
 echo.
 echo [2/3] Starting backend in a new window ^(first build takes ~30s^)...

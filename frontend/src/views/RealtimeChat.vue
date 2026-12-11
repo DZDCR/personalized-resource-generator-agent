@@ -1,5 +1,13 @@
 <template>
-  <div class="im-page">
+  <div class="im-shell">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">班级聊天</h1>
+        <p class="page-subtitle">课程群与私聊，WebSocket 多端实时同步；可切换演示身份模拟多名学生。</p>
+      </div>
+    </header>
+
+    <div class="im-page">
     <aside class="im-sidebar">
       <div class="im-brand">
         <div>
@@ -14,6 +22,7 @@
           v-model="im.studentId"
           size="small"
           style="flex: 1"
+          aria-label="切换演示身份"
           @change="im.switchStudent"
         >
           <el-option
@@ -50,7 +59,13 @@
           :key="conv.id"
           class="conversation-item"
           :class="{ active: conv.id === im.activeId }"
+          role="button"
+          tabindex="0"
+          :aria-label="`打开会话：${conv.title}`"
+          :aria-current="conv.id === im.activeId ? 'true' : undefined"
           @click="im.selectConversation(conv)"
+          @keydown.enter.prevent="im.selectConversation(conv)"
+          @keydown.space.prevent="im.selectConversation(conv)"
         >
           <div class="avatar" :class="{ group: conv.type === 'GROUP' }">
             {{ avatarText(conv) }}
@@ -71,10 +86,14 @@
           </div>
         </div>
         <el-empty
-          v-if="!im.loadingConversations && !im.conversations.length"
+          v-if="!im.loadingConversations && !im.conversations.length && !im.conversationError"
           description="暂无会话，先建一个课程群"
           :image-size="64"
         />
+        <div v-if="im.conversationError && !im.conversations.length" class="inline-error" role="alert">
+          <span>{{ im.conversationError }}</span>
+          <el-button link type="primary" @click="im.refresh">重试</el-button>
+        </div>
       </div>
     </aside>
 
@@ -96,7 +115,13 @@
         </header>
 
         <div ref="messageListRef" v-loading="im.loading" class="message-scroll">
-          <div class="message-list">
+          <div v-if="im.messageError" class="inline-error" role="alert">
+            <span>{{ im.messageError }}</span>
+            <el-button link type="primary" @click="im.selectConversation(im.activeConversation)">
+              重试
+            </el-button>
+          </div>
+          <div class="message-list" aria-live="polite">
             <div
               v-for="message in im.messages"
               :key="message.id || message.clientMsgId"
@@ -119,7 +144,7 @@
               </div>
             </div>
             <el-empty
-              v-if="!im.loading && !im.messages.length"
+              v-if="!im.loading && !im.messages.length && !im.messageError"
               description="还没有消息，打个招呼吧"
               :image-size="72"
             />
@@ -134,6 +159,7 @@
             resize="none"
             maxlength="4000"
             show-word-limit
+            aria-label="输入消息"
             placeholder="输入消息，Enter 发送，Shift + Enter 换行"
             @keydown.enter.exact.prevent="handleSend"
           />
@@ -176,6 +202,7 @@
         </el-button>
       </template>
     </el-dialog>
+    </div>
   </div>
 </template>
 
@@ -345,15 +372,23 @@ async function startDirect(peerId) {
 </script>
 
 <style scoped>
+.im-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: calc(100vh - 104px);
+  min-height: 560px;
+}
+
 .im-page {
   display: flex;
-  height: calc(100vh - 40px);
-  min-height: 520px;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #e3ebee;
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-border);
   border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(23, 74, 91, 0.06);
+  box-shadow: var(--shadow-chat-panel);
 }
 
 .im-sidebar {
@@ -361,69 +396,69 @@ async function startDirect(peerId) {
   flex: none;
   display: flex;
   flex-direction: column;
-  background: #f6faf8;
-  border-right: 1px solid #e3ebee;
+  background: var(--chat-sidebar);
+  border-right: 1px solid var(--chat-border);
 }
 
 .im-brand {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 20px 18px 10px;
+  padding: 24px 16px 8px;
 }
 
 .brand-title {
-  font-size: 19px;
-  font-weight: 800;
-  color: #174a5b;
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-extrabold);
+  color: var(--chat-title);
   letter-spacing: 0.5px;
 }
 
 .brand-sub {
-  margin-top: 3px;
-  font-size: 11px;
-  color: #7d9198;
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .identity {
   display: flex;
   gap: 8px;
-  padding: 4px 14px 4px;
+  padding: 8px 16px 8px;
 }
 
 .sidebar-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 16px 8px;
+  padding: 4px 16px 8px;
 }
 
 .sidebar-hint {
-  font-size: 11px;
-  color: #8a9ba1;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .conversation-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0 8px 12px;
+  padding: 0 8px 16px;
 }
 
 .conversation-item {
   display: flex;
-  gap: 10px;
-  padding: 11px 10px;
+  gap: 8px;
+  padding: 8px 8px;
   border-radius: 12px;
   cursor: pointer;
   transition: background 0.18s ease, transform 0.18s ease;
 }
 
 .conversation-item:hover {
-  background: #edf5f2;
+  background: var(--chat-item);
 }
 
 .conversation-item.active {
-  background: #e1efea;
+  background: var(--chat-item-hover);
 }
 
 .avatar {
@@ -433,14 +468,14 @@ async function startDirect(peerId) {
   display: grid;
   place-items: center;
   border-radius: 13px;
-  color: #174a5b;
-  font-weight: 800;
-  background: #dcece6;
+  color: var(--chat-title);
+  font-weight: var(--font-weight-extrabold);
+  background: var(--chat-item-active);
 }
 
 .avatar.group {
-  color: #6b4e16;
-  background: #f3e7c8;
+  color: var(--chat-mention-text);
+  background: var(--chat-mention-bg);
 }
 
 .conversation-main {
@@ -460,27 +495,27 @@ async function startDirect(peerId) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #26383f;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--chat-text);
 }
 
 .conversation-time {
   flex: none;
-  font-size: 10px;
-  color: #96a6ac;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .conversation-bottom {
-  margin-top: 4px;
+  margin-top: 8px;
 }
 
 .conversation-preview {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11.5px;
-  color: #81939a;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .unread-badge {
@@ -492,33 +527,33 @@ async function startDirect(peerId) {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbfa 100%);
+  background: linear-gradient(180deg, var(--chat-sweep-start) 0%, var(--chat-sweep-end) 100%);
 }
 
 .chat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 22px;
-  border-bottom: 1px solid #e8eff1;
-  background: rgba(255, 255, 255, 0.86);
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--chat-line);
+  background: var(--chat-header-bg);
 }
 
 .chat-title {
-  font-size: 17px;
-  font-weight: 800;
-  color: #1b3d49;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-extrabold);
+  color: var(--chat-header-title);
 }
 
 .chat-members {
-  margin-top: 3px;
+  margin-top: 4px;
   max-width: 640px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11px;
-  color: #83959c;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .chat-actions {
@@ -531,7 +566,7 @@ async function startDirect(peerId) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 24px;
+  padding: 24px 24px;
 }
 
 .message-list {
@@ -541,7 +576,7 @@ async function startDirect(peerId) {
 
 .message-row {
   display: flex;
-  gap: 9px;
+  gap: 8px;
   margin-bottom: 16px;
   align-items: flex-start;
 }
@@ -554,8 +589,8 @@ async function startDirect(peerId) {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  font-size: 12px;
-  margin-top: 2px;
+  font-size: var(--text-xs);
+  margin-top: 4px;
 }
 
 .message-body {
@@ -572,9 +607,9 @@ async function startDirect(peerId) {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 4px;
-  font-size: 10.5px;
-  color: #8b9ca3;
+  margin-bottom: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .message-row.mine .message-meta {
@@ -583,13 +618,13 @@ async function startDirect(peerId) {
 
 .bubble {
   display: inline-block;
-  padding: 10px 14px;
+  padding: 8px 16px;
   border-radius: 4px 14px 14px 14px;
-  background: #fff;
-  border: 1px solid #e5edef;
-  box-shadow: 0 3px 10px rgba(24, 58, 69, 0.04);
-  color: #26383f;
-  font-size: 13.5px;
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-bubble-border);
+  box-shadow: var(--shadow-chat-bubble);
+  color: var(--chat-text);
+  font-size: var(--text-sm);
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -599,40 +634,40 @@ async function startDirect(peerId) {
 .message-row.mine .bubble {
   border: none;
   border-radius: 14px 4px 14px 14px;
-  background: linear-gradient(135deg, #2c6e7a, #174a5b);
-  color: #fff;
-  box-shadow: 0 5px 16px rgba(23, 74, 91, 0.16);
+  background: linear-gradient(135deg, var(--chat-accent-start), var(--chat-accent-end));
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-chat-primary);
 }
 
 .message-status {
   min-height: 16px;
-  margin-top: 3px;
-  font-size: 10px;
-  color: #9aaab0;
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .seq {
-  margin-left: 5px;
-  color: #b5c3c8;
+  margin-left: 8px;
+  color: var(--color-text-muted);
 }
 
 .composer {
-  padding: 10px 18px 14px;
-  border-top: 1px solid #e8eff1;
-  background: #fff;
+  padding: 8px 16px 16px;
+  border-top: 1px solid var(--chat-line);
+  background: var(--chat-surface);
 }
 
 .composer-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   margin-top: 8px;
 }
 
 .composer-hint {
-  font-size: 11px;
-  color: #8b9ca3;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .empty-main {
@@ -644,7 +679,28 @@ async function startDirect(peerId) {
 .member-checkboxes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 8px;
+}
+
+.inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 1023px) {
+  /* 视口 ≤1023 时顶栏 56 + 主区内边距 16×2，聊天区随剩余高度收缩 */
+  .im-shell {
+    height: calc(100vh - 88px);
+  }
 }
 
 @media (max-width: 860px) {

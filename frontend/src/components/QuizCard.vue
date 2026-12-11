@@ -39,9 +39,9 @@ function submit() {
 
 <style scoped>
 .quiz-card { margin-bottom: 16px; }
-.question { font-weight: bold; margin-bottom: 12px; line-height: 1.6; }
-.result { margin-top: 12px; padding: 8px; border-radius: 4px; font-size: 13px; }
-.correct { background: #f0f9eb; color: #67c23a; }
-.wrong { background: #fef0f0; color: #f56c6c; }
-.explanation { margin-top: 6px; color: #666; font-size: 12px; }
+.question { font-weight: var(--font-weight-bold); margin-bottom: 16px; line-height: 1.6; }
+.result { margin-top: 16px; padding: 8px; border-radius: var(--radius-sm); font-size: var(--text-sm); }
+.correct { background: var(--color-success-soft); color: var(--color-success); }
+.wrong { background: var(--color-danger-soft); color: var(--color-danger); }
+.explanation { margin-top: 8px; color: var(--color-text-muted); font-size: var(--text-xs); }
 </style>

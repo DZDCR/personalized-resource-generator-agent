@@ -9,7 +9,7 @@
 | JDK | 21（虚拟线程为正式特性，勿降级） |
 | Maven | 3.9+ |
 | Node | 20+ |
-| 数据库 | PostgreSQL 16（docker-compose 提供） |
+| 数据库 | MySQL 8（docker-compose 提供） |
 | 代码风格 | 后端 Checkstyle（Sun-style 基准），前端 ESLint + Prettier |
 
 ## 2. 目录职责
