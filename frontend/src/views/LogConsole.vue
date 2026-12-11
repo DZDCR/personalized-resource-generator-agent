@@ -2,6 +2,31 @@
   <div class="log-page">
     <!-- 工具条：筛选 + 实时控制 -->
     <el-card shadow="never" :body-style="{ padding: '12px' }">
+      <!-- 后端没返回通道信息时，说明它还是旧版本：直接说清楚，别让人以为筛选坏了 -->
+      <el-alert
+        v-if="stats.memorySize !== undefined && !stats.channelCounts"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="后端未返回通道信息（仍是旧版本），请重启后端后再使用分栏筛选"
+        style="margin-bottom: 10px"
+      />
+
+      <!-- 通道分栏：把同一份日志流按用途切开，回答「这是谁的事」 -->
+      <div class="channel-tabs">
+        <button
+          v-for="tab in CHANNELS"
+          :key="tab.value"
+          class="channel-tab"
+          :class="{ active: filter.channel === tab.value }"
+          :title="tab.desc"
+          @click="filter.channel = tab.value"
+        >
+          {{ tab.label }}
+          <em>{{ channelCount(tab) }}</em>
+        </button>
+      </div>
+
       <div class="toolbar">
         <el-select
           v-model="filter.level"
@@ -135,6 +160,17 @@ const LEVELS = ['DEBUG', 'INFO', 'WARN', 'ERROR']
 const WEIGHT = { DEBUG: 10, INFO: 20, WARN: 30, ERROR: 40 }
 const MAX_ROWS = 1000
 
+/**
+ * 通道分栏。value 为空串表示「全部」，其余与后端 LogChannel 枚举一一对应。
+ * 分类由后端推导（见 LogChannel.of），前端只负责按 channel 字段筛。
+ */
+const CHANNELS = [
+  { value: '', label: '全部', desc: '不区分通道' },
+  { value: 'SYSTEM', label: '系统日志', desc: '框架、Spring、异常、HTTP 访问记录' },
+  { value: 'OPERATION', label: '操作日志', desc: '消息、资源、上传等业务变更' },
+  { value: 'LOGIN', label: '登录日志', desc: '身份签发、会话失效、验签失败' }
+]
+
 const logs = ref([])
 const loading = ref(false)
 const running = ref(false)
@@ -146,7 +182,7 @@ const streamState = ref('closed')
 const expanded = ref(new Set())
 const consoleRef = ref(null)
 
-const filter = reactive({ level: '', keyword: '', logger: '' })
+const filter = reactive({ channel: '', level: '', keyword: '', logger: '' })
 const demo = reactive({ level: 'INFO', message: '演示日志：学生 {} 打开了资源 {}' })
 
 let eventSource = null
@@ -160,7 +196,16 @@ const streamStateText = computed(() => ({
 }[streamState.value] || '未连接'))
 
 /** 是否有筛选条件生效，决定「命中 N 条」与空状态文案 */
-const isFiltering = computed(() => !!(filter.level || filter.keyword.trim() || filter.logger.trim()))
+const isFiltering = computed(() => !!(filter.channel || filter.level || filter.keyword.trim() || filter.logger.trim()))
+
+/**
+ * 标签上的计数来自后端 stats.channelCounts（基于全量缓冲）。
+ * 不能用当前列表统计——筛过之后「操作 0 条」会让标签自相矛盾。
+ */
+function channelCount(tab) {
+  if (!tab.value) return stats.value.memorySize || 0
+  return (stats.value.channelCounts || {})[tab.value] || 0
+}
 
 // ---------------------------------------------------------------------------
 // 数据
@@ -172,6 +217,9 @@ const isFiltering = computed(() => !!(filter.level || filter.keyword.trim() || f
  * 对齐点：logger 用包含匹配（支持短名）、关键字含异常堆栈、多关键字同时命中。
  */
 function matches(item) {
+  // 通道判断放在最前面：它是「看哪一类日志」的粗筛，比级别和关键字更先决
+  if (filter.channel && item.channel !== filter.channel) return false
+
   if (filter.level && (WEIGHT[item.level] ?? 0) < WEIGHT[filter.level]) return false
 
   if (filter.logger) {
@@ -210,12 +258,15 @@ async function reload() {
   loading.value = true
   try {
     const res = await queryLogs({
+      channel: filter.channel || undefined,
       level: filter.level || undefined,
       keyword: filter.keyword || undefined,
       logger: filter.logger || undefined,
       limit: 500
     })
-    logs.value = (res.data?.items || []).slice(-MAX_ROWS)
+    // 后端已按条件过滤，这里再过一遍本地规则：两条路径必须用同一套判断，
+    // 否则会出现「查询结果里有的日志，实时流推来时却被过滤掉」的撕裂感
+    logs.value = (res.data?.items || []).filter(matches).slice(-MAX_ROWS)
     matchInfo.value = { scanned: res.data?.scanned ?? 0, matched: res.data?.matched ?? 0 }
     if (autoScroll.value) scrollToBottom()
   } finally {
@@ -296,7 +347,7 @@ function filterByLogger(loggerName) {
 
 // 筛选条件一变就自动查询（300ms 防抖），不用再按回车
 watch(
-  () => [filter.level, filter.keyword, filter.logger],
+  () => [filter.channel, filter.level, filter.keyword, filter.logger],
   () => {
     if (reloadTimer) clearTimeout(reloadTimer)
     reloadTimer = setTimeout(reload, 300)
@@ -366,6 +417,49 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* 通道分栏：胶囊按钮，选中态用主题色填充，计数弱化为次要信息 */
+.channel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.channel-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--el-text-color-regular);
+  background: transparent;
+  border: 1px solid var(--el-border-color);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.channel-tab:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+}
+
+.channel-tab.active {
+  color: #fff;
+  background: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+}
+
+.channel-tab em {
+  margin-left: 5px;
+  font-size: 11px;
+  font-style: normal;
+  opacity: 0.72;
 }
 
 .toolbar {

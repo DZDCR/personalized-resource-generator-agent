@@ -1,5 +1,6 @@
 package com.example.learning.logging.web;
 
+import com.example.learning.logging.core.LogChannel;
 import com.example.learning.logging.core.LogEvent;
 import com.example.learning.logging.core.MemoryAppender;
 
@@ -21,6 +22,7 @@ import java.time.format.DateTimeFormatter;
  * @param timestamp    毫秒时间戳，用于排序
  * @param time         格式化后的时间
  * @param level        级别
+ * @param channel      通道（SYSTEM / OPERATION / LOGIN），由 logger 与消息推导
  * @param logger       logger 全名
  * @param shortLogger  简化名（最后两段），表格里显示更清爽
  * @param thread       线程名
@@ -33,6 +35,7 @@ public record LogItem(
         long timestamp,
         String time,
         String level,
+        String channel,
         String logger,
         String shortLogger,
         String thread,
@@ -50,6 +53,7 @@ public record LogItem(
                 event.timestamp(),
                 TIME_FORMAT.format(Instant.ofEpochMilli(event.timestamp()).atZone(ZoneId.systemDefault())),
                 event.level().name(),
+                LogChannel.of(event.loggerName(), event.message()).name(),
                 event.loggerName(),
                 shorten(event.loggerName()),
                 event.threadName(),
