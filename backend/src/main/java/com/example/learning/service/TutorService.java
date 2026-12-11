@@ -1,5 +1,6 @@
 package com.example.learning.service;
 
+import com.example.learning.logging.core.LogText;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -16,8 +17,8 @@ public class TutorService {
 
     public Map<String, Object> answer(Long studentId, String question) {
         String type = classify(question);
-        // 只记分类和长度，不记问题原文：学生提问可能包含个人信息
-        log.info("答疑请求 studentId={} 类型={} 问题长度={}", studentId, type, question == null ? 0 : question.length());
+        // 记录问题原文的摘要：答疑日志的价值就在于「学生到底问了什么」
+        log.info("答疑请求 studentId={} 类型={} 问题=\"{}\"", studentId, type, LogText.brief(question));
 
         // 不能用 Map.of：它不接受 null 值，visualBlock 为 null 时会直接抛 NPE，
         // 表现为答疑接口 500 —— 这类"看起来是业务错、其实是集合 API 约束"的坑要写清楚

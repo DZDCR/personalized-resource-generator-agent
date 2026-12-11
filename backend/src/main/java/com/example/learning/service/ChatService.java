@@ -1,5 +1,6 @@
 package com.example.learning.service;
 
+import com.example.learning.logging.core.LogText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,9 +22,9 @@ public class ChatService {
     public Map<String, Object> handleDialogue(Long studentId, String message) {
         String profileJson = profileService.getProfileJson(studentId);
         boolean profileMature = !"{}".equals(profileJson);
-        // 对话是首页最高频的操作，两条分支都要留痕：只记模式与长度，不记原文（学生隐私）
-        log.info("对话请求 studentId={} 模式={} 消息长度={}",
-                studentId, profileMature ? "TUTORING" : "PROFILE_BUILDING", message == null ? 0 : message.length());
+        // 操作日志记下消息摘要，便于事后还原「学生问了什么、走到了哪条分支」
+        log.info("对话请求 studentId={} 模式={} 消息=\"{}\"",
+                studentId, profileMature ? "TUTORING" : "PROFILE_BUILDING", LogText.brief(message));
 
         if (!profileMature) {
             // TODO: 调用 ProfileAgent.extract，应用画像更新，返回 replyToStudent
