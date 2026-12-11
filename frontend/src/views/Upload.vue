@@ -58,7 +58,7 @@
         <el-table-column label="进度" min-width="260">
           <template #default="{ row }">
             <el-progress
-              :percentage="Math.floor(row.progress)"
+              :percentage="Math.min(100, Math.floor(row.progress))"
               :status="progressStatus(row)"
               :stroke-width="10"
             />
@@ -409,11 +409,12 @@ function addFiles(fileList) {
       continue
     }
     // 重新选择同名同大小文件时，清掉上次遗留的 ghost 占位，避免队列里重复两行
-    rows.value
-      .filter((r) => r.status === 'ghost' && r.name === file.name && r.size === file.size)
-      .forEach((r) => {
-        uppy.removeFile(r.id)
-        speedTracker.delete(r.id)
+    // 直接查 uppy 状态：rows 是渲染用快照，会晚一帧
+    Object.values(uppy.getState().files)
+      .filter((f) => f.isGhost && f.name === file.name && f.size === file.size)
+      .forEach((f) => {
+        uppy.removeFile(f.id)
+        speedTracker.delete(f.id)
       })
     try {
       uppy.addFile({ name: file.name, type: file.type, data: file, source: 'local' })
@@ -518,7 +519,9 @@ function reportOutcome() {
 }
 
 async function startUpload() {
-  if (!uppy || !rows.value.length) {
+  // 不能判断 rows.value.length：表格数据在下一帧才渲染，拖完文件立刻点会看到空数组。
+  // 待传与否一律看 uppy 状态和小文件队列本身。
+  if (!uppy) {
     return
   }
   if (hasPaused.value) {
@@ -531,11 +534,13 @@ async function startUpload() {
   const pendingSmall = smallFiles.value.filter(
     (item) => item.status === 'queued' || item.status === 'error'
   )
-  const pendingBig = Object.values(uppy.getState().files).filter(
-    (f) => !f.progress?.uploadComplete && !f.isGhost
-  )
+  const allFiles = Object.values(uppy.getState().files)
+  const pendingBig = allFiles.filter((f) => !f.progress?.uploadComplete && !f.isGhost)
   if (!pendingSmall.length && !pendingBig.length) {
-    if (rows.value.some((r) => r.status === 'ghost')) {
+    if (!smallFiles.value.length && !allFiles.length) {
+      return
+    }
+    if (allFiles.some((f) => f.isGhost)) {
       ElMessage.warning('刷新后浏览器已丢弃大文件内容，请重新选择该文件（会按指纹从断点续传）')
     } else {
       ElMessage.info('队列中的文件都已上传完成')
@@ -624,7 +629,21 @@ function trackSpeed(id, uploaded) {
   })
 }
 
+// 进度事件每秒可能来几十次，每次都重建整个数组会让 el-table 整表 diff。
+// 合并到每帧一次：状态最多晚一帧，肉眼看不出来，渲染次数降一个量级。
+let syncFrame = 0
+
 function syncRows() {
+  if (syncFrame) {
+    return
+  }
+  syncFrame = requestAnimationFrame(() => {
+    syncFrame = 0
+    renderRows()
+  })
+}
+
+function renderRows() {
   if (!uppy) {
     return
   }
@@ -766,14 +785,17 @@ async function waitForServerFiles(expected, timeoutMs = 8000) {
   const target = serverFiles.value.length + expected
   const deadline = Date.now() + timeoutMs
   syncing.value = true
+  // 首次 200ms：post-finish 通常在 PATCH 之后几百毫秒内到，查太早必然落空；
+  // 之后逐步退避，避免固定 400ms 把一个 5 秒的合并过程轮询成十几次请求。
+  let delay = 200
   try {
     while (Date.now() < deadline) {
-      // 400ms 起步：1MB 文件实测约 0.5 秒落库，大文件合并分片会更久
-      await new Promise((resolve) => setTimeout(resolve, 400))
+      await new Promise((resolve) => setTimeout(resolve, delay))
       await loadServerFiles({ silent: true })
       if (serverFiles.value.length >= target) {
         return true
       }
+      delay = Math.min(Math.round(delay * 1.6), 1200)
     }
     return false
   } finally {
@@ -861,12 +883,6 @@ function formatSpeed(bytesPerSecond) {
   font-size: 12px;
   color: #909399;
 }
-
-.hint {
-  font-size: 12px;
-  color: #909399;
-}
-
 
 .hint {
   font-size: 12px;
