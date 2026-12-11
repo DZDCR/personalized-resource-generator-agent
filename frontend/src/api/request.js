@@ -13,7 +13,14 @@ request.interceptors.response.use(
     return response.data
   },
   (error) => {
-    ElMessage.error(error.message || '网络错误')
+    const message =
+      error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+        ? '请求超时，请稍后重试'
+        : !error.response
+          ? '网络连接失败，请确认后端服务已启动'
+          : error.response.data?.message || `请求失败（${error.response.status}）`
+    ElMessage.error(message)
+    error.userMessage = message
     return Promise.reject(error)
   }
 )

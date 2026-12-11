@@ -16,6 +16,16 @@ export function listResources(studentId) {
   return request.get(`/resources/${studentId}`)
 }
 
+/** 全文检索：筛选、排序、游标分页均由后端倒排索引完成。 */
+export function searchResources(params) {
+  return request.get('/resources/search', { params })
+}
+
+/** 搜索框下拉联想。 */
+export function suggestResources(prefix, limit = 8) {
+  return request.get('/resources/suggest', { params: { prefix, limit } })
+}
+
 export function generatePath(studentId, targetTopic) {
   return request.post('/path/generate', { studentId, targetTopic })
 }

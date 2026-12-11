@@ -1,50 +1,736 @@
 <template>
-  <div>
-    <el-card shadow="never" style="margin-bottom: 16px">
-      <template #header>多智能体资源生成</template>
-      <div style="display: flex; gap: 8px; align-items: center">
-        <el-input v-model="topic" placeholder="输入学习主题（如：递归算法）" style="width: 300px" />
-        <el-button type="primary" :loading="resourceStore.generating" @click="handleGenerate">
-          生成全套资源
-        </el-button>
-        <el-button @click="resourceStore.refresh">刷新列表</el-button>
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">学习资源</h1>
+        <p class="page-subtitle">
+          多智能体生成的六类学习资源，支持倒排索引检索、关键词高亮与服务端筛选排序。
+        </p>
       </div>
+    </header>
+
+    <el-card shadow="never">
+      <template #header>多智能体资源生成</template>
+      <form class="generate-form" @submit.prevent="handleGenerate">
+        <div class="field">
+          <label class="form-label required" for="generate-topic">学习主题</label>
+          <el-input
+            id="generate-topic"
+            ref="topicInputRef"
+            v-model="topic"
+            maxlength="80"
+            placeholder="如：递归算法"
+            :disabled="resourceStore.generating"
+            :class="{ 'is-invalid': topicError }"
+            @input="topicError = ''"
+          />
+          <p v-if="topicError" class="form-error" role="alert">{{ topicError }}</p>
+          <p v-else class="form-hint">
+            生成文档 / 思维导图 / 题库 / 拓展阅读 / 视频脚本 / 代码案例六类资源。
+          </p>
+        </div>
+        <el-button
+          type="primary"
+          native-type="submit"
+          :loading="resourceStore.generating"
+          :disabled="resourceStore.generating || !topic.trim()"
+        >
+          {{ resourceStore.generating ? '生成中…' : '生成全套资源' }}
+        </el-button>
+      </form>
     </el-card>
 
     <WsProgress :taskId="resourceStore.currentTaskId" />
 
-    <el-table :data="resourceStore.list" stripe v-loading="!resourceStore.list.length">
-      <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column prop="type" label="类型" width="140">
-        <template #default="{ row }">
-          <el-tag :type="tagType(row.type)">{{ row.type }}</el-tag>
+    <el-card shadow="never">
+      <div class="search-head">
+        <div>
+          <h2 class="section-title">全文检索</h2>
+          <p class="form-hint">输入关键词后自动检索；筛选、排序与游标翻页都在服务端完成。</p>
+        </div>
+        <span v-if="!loading && !error" class="search-meta">
+          共 <strong>{{ total }}</strong> 条 · {{ tookMs }} ms
+        </span>
+      </div>
+
+      <form class="search-form" role="search" @submit.prevent="applySearch(true)">
+        <div class="search-field">
+          <label class="form-label" for="resource-search">搜索资源</label>
+          <el-autocomplete
+            id="resource-search"
+            v-model="keyword"
+            class="search-input"
+            aria-label="搜索资源"
+            :fetch-suggestions="fetchSuggestions"
+            :debounce="300"
+            :trigger-on-focus="false"
+            clearable
+            placeholder="输入关键词，如：递归 / 栈 / 复杂度"
+            @select="handleSuggestionSelect"
+          >
+            <template #default="{ item }">
+              <span class="suggestion-text">{{ item.value }}</span>
+              <span class="suggestion-count">{{ item.count }} 篇</span>
+            </template>
+          </el-autocomplete>
+        </div>
+
+        <div class="filter-field">
+          <label class="form-label" for="filter-type">资源类型</label>
+          <el-select
+            id="filter-type"
+            v-model="filters.type"
+            aria-label="按资源类型筛选"
+            placeholder="全部类型"
+            clearable
+            @change="applySearch(true)"
+          >
+            <el-option
+              v-for="option in typeOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+        </div>
+
+        <div class="filter-field">
+          <label class="form-label" for="filter-difficulty">难度</label>
+          <el-select
+            id="filter-difficulty"
+            v-model="filters.difficulty"
+            aria-label="按难度筛选"
+            placeholder="全部难度"
+            clearable
+            @change="applySearch(true)"
+          >
+            <el-option
+              v-for="option in difficultyOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+        </div>
+
+        <div class="filter-field">
+          <label class="form-label" for="filter-sort">排序</label>
+          <el-select
+            id="filter-sort"
+            v-model="filters.sort"
+            aria-label="排序方式"
+            @change="applySearch(true)"
+          >
+            <el-option label="相关度优先" value="relevance" />
+            <el-option label="最新优先" value="latest" />
+          </el-select>
+        </div>
+
+        <el-button type="primary" native-type="submit" :loading="loading">搜索</el-button>
+        <el-button :disabled="loading" @click="resetFilters">重置</el-button>
+      </form>
+
+      <div v-if="activeFilterLabels.length" class="active-filters">
+        <span class="active-filter-label">当前筛选：</span>
+        <el-tag
+          v-for="chip in activeFilterLabels"
+          :key="chip.key"
+          closable
+          size="small"
+          @close="removeFilter(chip.key)"
+        >
+          {{ chip.label }}
+        </el-tag>
+      </div>
+
+      <p v-if="didYouMean && !loading" class="did-you-mean" role="status">
+        没有找到直接匹配的资源，您是不是要找：
+        <button type="button" class="link-button" @click="useSuggestion(didYouMean)">
+          {{ didYouMean }}
+        </button>
+      </p>
+
+      <StatePanel v-if="loading" state="loading" description="正在检索资源…" />
+      <StatePanel
+        v-else-if="error"
+        state="error"
+        title="检索失败"
+        :description="error"
+        @retry="applySearch(false)"
+      />
+      <StatePanel
+        v-else-if="!items.length"
+        state="empty"
+        :title="emptyTitle"
+        :description="emptyDescription"
+      >
+        <template #action>
+          <el-button v-if="activeFilterLabels.length" @click="resetFilters">清空筛选</el-button>
+          <el-button v-else type="primary" @click="focusTopicInput">先创建一个学习主题</el-button>
         </template>
-      </el-table-column>
-      <el-table-column prop="topic" label="主题" />
-      <el-table-column prop="difficulty" label="难度" width="100" />
-      <el-table-column label="创建时间" width="180">
-        <template #default="{ row }">{{ row.createdAt ? new Date(row.createdAt).toLocaleString() : '-' }}</template>
-      </el-table-column>
-    </el-table>
-    <el-empty v-if="!resourceStore.list.length && !resourceStore.generating" description="暂无资源，输入主题生成" />
+      </StatePanel>
+
+      <template v-else>
+        <ul class="result-list">
+          <li v-for="item in items" :key="item.id" class="result-item">
+            <div class="result-head">
+              <el-tag size="small" :type="tagType(item.type)">{{ typeLabel(item.type) }}</el-tag>
+              <h3 class="result-title search-hit" v-html="item.topicHighlight || escapeHtml(item.topic)" />
+            </div>
+            <p class="result-snippet" v-html="item.snippet || '暂无正文摘要'" />
+            <div class="result-meta">
+              <span>难度：{{ difficultyLabel(item.difficulty) }}</span>
+              <span>创建时间：{{ formatTime(item.createdAt) }}</span>
+              <span>相关度：{{ item.score }}</span>
+            </div>
+          </li>
+        </ul>
+
+        <footer class="pager">
+          <span class="pager-info">第 {{ pageIndex + 1 }} 页 · 共 {{ total }} 条</span>
+          <el-button :disabled="pageIndex === 0 || loading" @click="prevPage">上一页</el-button>
+          <el-button :disabled="!nextCursor || loading" @click="nextPage">下一页</el-button>
+        </footer>
+      </template>
+    </el-card>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { searchResources, suggestResources } from '../api'
 import { useResourceStore } from '../stores/resourceStore'
+import StatePanel from '../components/StatePanel.vue'
 import WsProgress from '../components/WsProgress.vue'
 
 const resourceStore = useResourceStore()
+const route = useRoute()
+const router = useRouter()
+
 const topic = ref('')
+const topicError = ref('')
+const topicInputRef = ref(null)
+
+const keyword = ref('')
+const filters = reactive({ type: '', difficulty: '', sort: 'relevance' })
+const items = ref([])
+const total = ref(0)
+const tookMs = ref(0)
+const nextCursor = ref(null)
+const didYouMean = ref(null)
+const loading = ref(false)
+const error = ref('')
+const pageIndex = ref(0)
+const cursorStack = ref([null])
+
+const typeOptions = [
+  { value: 'DOC', label: '课程文档' },
+  { value: 'MINDMAP', label: '思维导图' },
+  { value: 'QUIZ', label: '题库' },
+  { value: 'READING', label: '拓展阅读' },
+  { value: 'VIDEO_SCRIPT', label: '视频脚本' },
+  { value: 'CODE', label: '代码案例' }
+]
+
+const difficultyOptions = [
+  { value: 'easy', label: '入门' },
+  { value: 'medium', label: '进阶' },
+  { value: 'hard', label: '挑战' }
+]
+
+const tagTypes = {
+  DOC: '',
+  MINDMAP: 'success',
+  QUIZ: 'warning',
+  READING: 'info',
+  VIDEO_SCRIPT: 'danger',
+  CODE: 'primary'
+}
+
+const labels = Object.fromEntries(typeOptions.map((option) => [option.value, option.label]))
+const difficultyLabels = Object.fromEntries(
+  difficultyOptions.map((option) => [option.value, option.label])
+)
+
+const hasFilters = computed(
+  () =>
+    !!keyword.value.trim() ||
+    !!filters.type ||
+    !!filters.difficulty ||
+    filters.sort !== 'relevance'
+)
+
+const activeFilterLabels = computed(() => {
+  const chips = []
+  if (keyword.value.trim()) {
+    chips.push({ key: 'keyword', label: `关键词：${keyword.value.trim()}` })
+  }
+  if (filters.type) {
+    chips.push({ key: 'type', label: `类型：${typeLabel(filters.type)}` })
+  }
+  if (filters.difficulty) {
+    chips.push({ key: 'difficulty', label: `难度：${difficultyLabel(filters.difficulty)}` })
+  }
+  if (filters.sort !== 'relevance') {
+    chips.push({ key: 'sort', label: '排序：最新优先' })
+  }
+  return chips
+})
+
+const emptyDescription = computed(() => {
+  if (hasFilters.value) {
+    return keyword.value.trim()
+      ? `没有找到“${keyword.value.trim()}”相关资源，试试更短的关键词，或清空筛选条件。`
+      : '当前筛选条件下没有资源，清空筛选后再试。'
+  }
+  return '还没有生成过资源。先在上方输入学习主题，生成一套六类资源。'
+})
+
+const emptyTitle = computed(() =>
+  hasFilters.value ? '没有找到匹配资源' : '暂无学习资源'
+)
+
+let requestSeq = 0
+let autoSearchTimer = null
+let programmaticKeyword = null
+
+function typeLabel(type) {
+  return labels[type] || type || '未知类型'
+}
+
+function difficultyLabel(difficulty) {
+  return difficultyLabels[difficulty] || difficulty || '未标注'
+}
 
 function tagType(type) {
-  const map = { DOC: '', MINDMAP: 'success', QUIZ: 'warning', READING: 'info', VIDEO_SCRIPT: 'danger', CODE: 'primary' }
-  return map[type] || ''
+  return tagTypes[type] ?? ''
 }
 
-async function handleGenerate() {
-  if (!topic.value.trim()) return
-  await resourceStore.generate(topic.value)
+function formatTime(value) {
+  if (!value) return '-'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('zh-CN')
 }
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+function focusTopicInput() {
+  topicInputRef.value?.focus?.()
+}
+
+function handleGenerate() {
+  if (resourceStore.generating) return
+  if (!topic.value.trim()) {
+    topicError.value = '请输入学习主题'
+    focusTopicInput()
+    return
+  }
+  topicError.value = ''
+  resourceStore
+    .generate(topic.value.trim())
+    .then(() => applySearch(true))
+    .catch(() => {})
+}
+
+function fetchSuggestions(queryString, callback) {
+  const prefix = queryString.trim()
+  if (!prefix) {
+    callback([])
+    return
+  }
+  suggestResources(prefix, 8)
+    .then((res) => {
+      callback((res.data || []).map((item) => ({ value: item.text, count: item.count })))
+    })
+    .catch(() => callback([]))
+}
+
+function setKeyword(value) {
+  programmaticKeyword = value
+  keyword.value = value
+}
+
+function handleSuggestionSelect(item) {
+  setKeyword(item.value)
+  applySearch(true)
+}
+
+function useSuggestion(value) {
+  setKeyword(value)
+  applySearch(true)
+}
+
+function applySearch(reset) {
+  clearTimeout(autoSearchTimer)
+  if (reset) {
+    cursorStack.value = [null]
+    pageIndex.value = 0
+  }
+  loadPage(cursorStack.value[pageIndex.value])
+}
+
+async function loadPage(cursor) {
+  const seq = ++requestSeq
+  loading.value = true
+  error.value = ''
+  didYouMean.value = null
+  try {
+    const res = await searchResources({
+      keyword: keyword.value.trim() || undefined,
+      type: filters.type || undefined,
+      difficulty: filters.difficulty || undefined,
+      sort: filters.sort,
+      cursor: cursor || undefined,
+      size: 10,
+      studentId: resourceStore.studentId
+    })
+    if (seq !== requestSeq) return
+    const data = res.data || {}
+    items.value = data.items || []
+    total.value = data.total || 0
+    nextCursor.value = data.nextCursor || null
+    didYouMean.value = data.didYouMean || null
+    tookMs.value = data.tookMs || 0
+    syncUrl()
+  } catch (e) {
+    if (seq !== requestSeq) return
+    items.value = []
+    total.value = 0
+    nextCursor.value = null
+    error.value = e?.userMessage || e?.message || '检索失败，请稍后重试'
+  } finally {
+    if (seq === requestSeq) loading.value = false
+  }
+}
+
+/** 当前检索状态 → URL query：筛选条件 + 页码 + 当前页游标。 */
+function buildQuery() {
+  const query = {}
+  const keywordValue = keyword.value.trim()
+  if (keywordValue) query.keyword = keywordValue
+  if (filters.type) query.type = filters.type
+  if (filters.difficulty) query.difficulty = filters.difficulty
+  if (filters.sort !== 'relevance') query.sort = filters.sort
+  if (pageIndex.value > 0) query.page = String(pageIndex.value + 1)
+  const cursor = cursorStack.value[pageIndex.value]
+  if (cursor) query.cursor = cursor
+  return query
+}
+
+function queryEquals(left, right) {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
+  for (const key of keys) {
+    if ((left[key] ?? '') !== (right[key] ?? '')) return false
+  }
+  return true
+}
+
+/**
+ * 状态写回 URL。筛选与翻页都走 push，
+ * 这样浏览器后退能逐条回退到上一次的筛选/页码。
+ */
+function syncUrl() {
+  const query = buildQuery()
+  if (queryEquals(query, route.query)) return
+  router.push({ query })
+}
+
+/** URL → 页面状态；游标回填到本地栈，供「上一页」使用。 */
+function applyQuery(query) {
+  setKeyword(typeof query.keyword === 'string' ? query.keyword : '')
+  filters.type = typeof query.type === 'string' ? query.type : ''
+  filters.difficulty = typeof query.difficulty === 'string' ? query.difficulty : ''
+  filters.sort = query.sort === 'latest' ? 'latest' : 'relevance'
+
+  const cursor = typeof query.cursor === 'string' ? query.cursor : null
+  const page = Math.max(1, Number.parseInt(query.page, 10) || 1)
+  if (!cursor || page <= 1) {
+    cursorStack.value = [null]
+    pageIndex.value = 0
+    return
+  }
+  const known = cursorStack.value.indexOf(cursor)
+  if (known > 0) {
+    cursorStack.value = cursorStack.value.slice(0, known + 1)
+    pageIndex.value = known
+    return
+  }
+  cursorStack.value = [null, cursor]
+  pageIndex.value = 1
+}
+
+function nextPage() {
+  if (!nextCursor.value) return
+  cursorStack.value = [...cursorStack.value.slice(0, pageIndex.value + 1), nextCursor.value]
+  pageIndex.value += 1
+  loadPage(nextCursor.value)
+}
+
+function prevPage() {
+  if (pageIndex.value === 0) return
+  pageIndex.value -= 1
+  loadPage(cursorStack.value[pageIndex.value])
+}
+
+function resetFilters() {
+  setKeyword('')
+  filters.type = ''
+  filters.difficulty = ''
+  filters.sort = 'relevance'
+  applySearch(true)
+}
+
+function removeFilter(key) {
+  if (key === 'keyword') {
+    setKeyword('')
+  } else if (key === 'type') {
+    filters.type = ''
+  } else if (key === 'difficulty') {
+    filters.difficulty = ''
+  } else if (key === 'sort') {
+    filters.sort = 'relevance'
+  }
+  applySearch(true)
+}
+
+watch(keyword, (value) => {
+  if (programmaticKeyword !== null && value === programmaticKeyword) {
+    programmaticKeyword = null
+    return
+  }
+  programmaticKeyword = null
+  clearTimeout(autoSearchTimer)
+  autoSearchTimer = setTimeout(() => applySearch(true), 300)
+})
+
+// 浏览器前进/后退时从 URL 还原状态并重新检索；
+// 自身 push 产生的变化被 queryEquals 忽略，避免重复请求。
+watch(
+  () => route.query,
+  (query) => {
+    if (queryEquals(buildQuery(), query)) return
+    applyQuery(query)
+    loadPage(cursorStack.value[pageIndex.value])
+  }
+)
+
+onMounted(() => {
+  // 首次进入：从 URL 还原筛选、页码与游标，刷新/分享链接后状态不丢
+  applyQuery(route.query)
+  loadPage(cursorStack.value[pageIndex.value])
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(autoSearchTimer)
+})
 </script>
+
+<style scoped>
+.generate-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.generate-form .field {
+  flex: 1 1 280px;
+  min-width: 240px;
+}
+
+.generate-form :deep(.el-button) {
+  min-height: 44px;
+}
+
+.is-invalid :deep(.el-input__wrapper) {
+  box-shadow: 0 0 0 1px var(--color-danger) inset;
+}
+
+.search-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.search-meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.search-meta strong {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.search-form {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) repeat(3, minmax(140px, 180px)) auto auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.search-field {
+  min-width: 0;
+}
+
+.filter-field {
+  min-width: 0;
+}
+
+.search-form :deep(.el-button) {
+  /* 触屏可点区域下限 44×44 */
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.suggestion-text {
+  color: var(--color-text);
+}
+
+.suggestion-count {
+  float: right;
+  margin-left: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.active-filter-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.did-you-mean {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  cursor: pointer;
+  font-size: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+}
+
+.link-button:hover {
+  color: var(--color-primary-strong);
+}
+
+.result-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.result-item {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.result-item:hover {
+  border-color: var(--color-primary-border);
+  box-shadow: var(--shadow-md);
+}
+
+.result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.result-title {
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+.result-snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.pager-info {
+  margin-right: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 1100px) {
+  .search-form {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .search-form {
+    grid-template-columns: 1fr;
+  }
+
+  .search-form :deep(.el-button) {
+    width: 100%;
+  }
+
+  .pager {
+    justify-content: stretch;
+  }
+
+  .pager .el-button {
+    flex: 1;
+  }
+}
+</style>

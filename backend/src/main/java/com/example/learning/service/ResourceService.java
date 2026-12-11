@@ -7,11 +7,13 @@ import com.example.learning.entity.ResourceEntity;
 import com.example.learning.repository.ResourceRepository;
 import com.example.learning.repository.StudentProfileRepository;
 import com.example.learning.common.JsonUtils;
+import com.example.learning.search.ResourceSearchService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -25,6 +27,7 @@ public class ResourceService {
     private final ResourceRepository resourceRepository;
     private final StudentProfileRepository profileRepository;
     private final JsonUtils jsonUtils;
+    private final ResourceSearchService resourceSearchService;
 
     /** 将六类产物写入资源表，并留出向量入库钩子。 */
     @Transactional
@@ -56,7 +59,12 @@ public class ResourceService {
         entity.setDifficulty(spec.difficulty());
         entity.setContentJson(jsonUtils.write(product));
         entity.setMetaJson(jsonUtils.write(spec.knowledgePoints()));
-        resourceRepository.save(entity);
+        if (entity.getCreatedAt() == null) {
+            entity.setCreatedAt(Instant.now());
+        }
+        ResourceEntity saved = resourceRepository.save(entity);
+        // 业务双写：事务提交后再更新倒排索引，回滚不会留下脏索引
+        resourceSearchService.indexAfterCommit(saved);
         return true;
     }
 
