@@ -25,10 +25,12 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:5432/learning
-    username: learning
-    password: learning123
-    driver-class-name: org.postgresql.Driver
+    # 本机只安装 MySQL 时的默认连接；可通过 MYSQL_* 环境变量覆盖。
+    # createDatabaseIfNotExist=true 让首次启动自动建库，表结构由 JPA ddl-auto 维护。
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:learning}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
+    username: ${MYSQL_USERNAME:root}
+    password: "${MYSQL_PASSWORD:}"
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
       ddl-auto: update
@@ -73,6 +75,13 @@ app:
     light-model: deepseek-chat
     max-retries: 3
     timeout-sec: 120
+
+  search:
+    # 业务加权：在 BM25 上叠加。默认学生系数 1.0、新近度 0，即保持原有排序。
+    boost:
+      student: ${SEARCH_BOOST_STUDENT:1.0}
+      recency-weight: ${SEARCH_BOOST_RECENCY_WEIGHT:0.0}
+      recency-half-life-days: ${SEARCH_BOOST_RECENCY_HALF_LIFE_DAYS:30}
 
   resources:
     # 生成资源的根目录

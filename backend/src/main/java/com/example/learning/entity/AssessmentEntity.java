@@ -28,7 +28,7 @@ public class AssessmentEntity {
     private Double scoreTotal;
 
     /** 维度得分 + LLM 分析报告 JSON */
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "json")
     private String reportJson;
 
     private Instant createdAt;

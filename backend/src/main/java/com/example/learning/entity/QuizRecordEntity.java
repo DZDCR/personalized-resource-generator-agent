@@ -30,7 +30,7 @@ public class QuizRecordEntity {
     private Double score;
 
     /** 答案 JSON */
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "json")
     private String answersJson;
 
     /** 用时秒 */

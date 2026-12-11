@@ -83,12 +83,12 @@ public class UploadFileEntity {
     private UploadStatus status;
 
     /**
-     * tusd 元数据快照（jsonb）。
-     * 用 Map 而非 String：String 会被 Hibernate 当 varchar 绑定，PostgreSQL 不会
-     * 隐式转成 jsonb（SQLState 42804）；Map + JSON 类型才会正确走 jsonb 参数。
+     * tusd 元数据快照（MySQL JSON）。
+     * 用 Map 而非 String：String 会被 Hibernate 当 varchar 绑定；Map + JSON 类型
+     * 才会以 JSON 参数写入。迁移到 MySQL 后列类型统一为 json。
      */
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "meta_json", columnDefinition = "jsonb")
+    @Column(name = "meta_json", columnDefinition = "json")
     private Map<String, String> metaData;
 
     @Column(name = "created_at")

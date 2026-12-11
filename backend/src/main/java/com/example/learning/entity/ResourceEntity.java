@@ -38,14 +38,14 @@ public class ResourceEntity {
     private Long studentId;
 
     /** 结构化产物 JSON */
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "json")
     private String contentJson;
 
     /** Qdrant 向量 id（语义检索） */
     private String vectorId;
 
     /** 元信息：知识点清单、预估时长等 */
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "json")
     private String metaJson;
 
     /** 由哪个任务生成（幂等去重） */

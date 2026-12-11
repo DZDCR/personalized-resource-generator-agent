@@ -22,7 +22,7 @@ public class StudentProfileEntity {
     private Long studentId;
 
     /** 画像 JSON 全文（含 ≥6 维度） */
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "json")
     private String profileJson;
 
     /** 版本号，每次更新 +1 */
