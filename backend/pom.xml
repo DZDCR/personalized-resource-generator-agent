@@ -102,15 +102,18 @@
             <artifactId>flyway-mysql</artifactId>
         </dependency>
 
-        <!-- R2DBC SPI (needed to prevent class loading errors during autoconfig condition evaluation) -->
+        <!-- R2DBC SPI (needed for Spring Boot auto-configuration condition evaluation) -->
         <dependency>
             <groupId>io.r2dbc</groupId>
             <artifactId>r2dbc-spi</artifactId>
+            <version>1.0.0.RELEASE</version>
         </dependency>
-        <!-- Jakarta JSON-B API (referenced by Spring AI annotations) -->
+
+        <!-- Jakarta JSON Binding API -->
         <dependency>
             <groupId>jakarta.json.bind</groupId>
             <artifactId>jakarta.json.bind-api</artifactId>
+            <version>3.0.0</version>
         </dependency>
 
         <!-- Spring AI -->
@@ -163,6 +166,7 @@
         </dependency>
     </dependencies>
 
+<<<<<<< HEAD
     <repositories>
         <!-- 先查中央仓库，未命中的 Spring AI 里程碑版本再查 spring-milestones，避免每个依赖先等 milestone 超时 -->
         <repository>
@@ -179,6 +183,8 @@
         </repository>
     </repositories>
 
+=======
+>>>>>>> big-screen
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -190,6 +196,17 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <repositories>
+        <repository>
+            <id>spring-milestones</id>
+            <name>Spring Milestones</name>
+            <url>https://repo.spring.io/milestone</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
 
     <build>
         <plugins>

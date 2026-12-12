@@ -22,6 +22,6 @@ public class ChatController {
     @PostMapping
     public ApiResult<Map<String, Object>> chat(@Valid @RequestBody ChatRequest request) {
         Long studentId = Long.parseLong(request.studentId());
-        return ApiResult.success(chatService.handleDialogue(studentId, request.message()));
+        return ApiResult.success(chatService.handleDialogue(studentId, request.message(), request.mode()));
     }
 }

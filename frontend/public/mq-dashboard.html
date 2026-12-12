@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>消息队列实时监控大屏</title>
+  <style>
+    :root {
+      --bg: #050a17;
+      --panel: rgba(13, 27, 51, 0.72);
+      --panel-border: rgba(56, 189, 248, 0.18);
+      --cyan: #22d3ee;
+      --blue: #3b82f6;
+      --violet: #8b5cf6;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --text: #e5f2ff;
+      --muted: #7f9ab8;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+      overflow-x: hidden;
+    }
+
+    body {
+      padding: 24px 32px 18px;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(34, 211, 238, 0.12), transparent 32%),
+        radial-gradient(circle at 88% 12%, rgba(139, 92, 246, 0.14), transparent 34%),
+        radial-gradient(circle at 50% 100%, rgba(59, 130, 246, 0.10), transparent 40%),
+        var(--bg);
+    }
+
+    /* 背景网格 */
+    .grid-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(circle at 50% 40%, #000 35%, transparent 85%);
+      z-index: 0;
+    }
+
+    header, section, footer { position: relative; z-index: 1; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.14);
+    }
+
+    .brand { display: flex; align-items: center; gap: 16px; }
+
+    .logo {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #031321;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.45);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: 3px;
+      font-weight: 700;
+      background: linear-gradient(90deg, #ffffff, #9fe9ff 60%, #7dd3fc);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .subtitle {
+      margin: 6px 0 0;
+      font-size: 13px;
+      letter-spacing: 2px;
+      color: var(--muted);
+    }
+
+    .meta { display: flex; align-items: center; gap: 26px; }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      color: var(--muted);
+      padding: 8px 14px;
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      background: rgba(10, 22, 42, 0.6);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .status.online .dot { background: var(--green); animation: pulse 1.8s infinite; }
+    .status.offline .dot { background: var(--red); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+
+    .clock {
+      font-size: 24px;
+      letter-spacing: 2px;
+      font-variant-numeric: tabular-nums;
+      color: #cfeaff;
+    }
+
+    /* KPI */
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 18px;
+      margin: 22px 0;
+    }
+
+    .kpi {
+      position: relative;
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: linear-gradient(160deg, rgba(18, 39, 71, 0.85), rgba(9, 20, 38, 0.72));
+      border: 1px solid var(--panel-border);
+      overflow: hidden;
+    }
+
+    .kpi::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: linear-gradient(180deg, var(--cyan), transparent);
+    }
+
+    .kpi .label {
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 1px;
+    }
+
+    .kpi .value {
+      margin-top: 10px;
+      font-size: 42px;
+      font-weight: 700;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: #eaf8ff;
+      text-shadow: 0 0 22px rgba(34, 211, 238, 0.28);
+    }
+
+    .kpi .unit { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+
+    .kpi.accent .value { color: var(--cyan); }
+    .kpi.green .value { color: var(--green); }
+    .kpi.violet .value { color: #c4b5fd; }
+    .kpi.danger .value { color: var(--red); }
+    .kpi.danger.active { border-color: rgba(248, 113, 113, 0.55); box-shadow: 0 0 26px rgba(248, 113, 113, 0.16) inset; }
+
+    /* 主体 */
+    main {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 18px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25) inset;
+    }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      color: #bfe8ff;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .panel h2 small { font-size: 11px; color: var(--muted); letter-spacing: 1px; font-weight: 400; }
+
+    .chart-panel { grid-column: span 8; }
+    .throughput-panel { grid-column: span 4; }
+    .queue-panel { grid-column: span 8; }
+    .flow-panel { grid-column: span 4; }
+
+    /* 限流与令牌桶 */
+    .rate-limit-panel { grid-column: span 12; }
+
+    .rl-layout {
+      display: grid;
+      grid-template-columns: 150px 1.15fr 1.6fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .bucket-wrap { text-align: center; }
+
+    .bucket { width: 112px; height: 158px; display: block; margin: 0 auto; }
+
+    .bucket-value {
+      margin-top: 6px;
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--cyan);
+    }
+
+    .bucket-value span { font-size: 12px; color: var(--muted); font-weight: 400; }
+    .bucket-value i { font-style: normal; }
+    .bucket-caption { font-size: 11px; color: var(--muted); margin-top: 2px; letter-spacing: 1px; }
+
+    .rl-params {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .param {
+      padding: 11px 13px;
+      border-radius: 10px;
+      background: rgba(9, 21, 40, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.14);
+    }
+
+    .param span { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+    .param b { display: block; margin: 5px 0 2px; font-size: 22px; color: #eaf8ff; font-variant-numeric: tabular-nums; }
+    .param small { font-size: 10px; color: #4f6b88; }
+    .param.danger b { color: var(--red); }
+    .param.good b { color: var(--green); }
+
+    .rl-key {
+      grid-column: span 2;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 7px 2px 0;
+      word-break: break-all;
+    }
+
+    .rl-key b { color: #9fe9ff; font-weight: 500; }
+
+    .token-trend-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    #tokenTrend { width: 100%; height: 140px; display: block; }
+
+    .token-note {
+      margin-top: 8px;
+      font-size: 10px;
+      color: #4f6b88;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 1280px) {
+      .rl-layout { grid-template-columns: 120px 1fr; }
+      .token-trend { grid-column: span 2; }
+    }
+
+    @media (max-width: 720px) {
+      .rl-layout { grid-template-columns: 1fr; }
+      .token-trend { grid-column: auto; }
+    }
+
+    /* 图表 */
+    .chart-wrap { position: relative; }
+    #trend { width: 100%; height: 300px; display: block; }
+    .axis-text { fill: #5f7e9f; font-size: 11px; font-family: inherit; }
+
+    .legend {
+      display: flex;
+      gap: 24px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .legend span { display: inline-flex; align-items: center; gap: 8px; }
+    .legend i { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+
+    /* 吞吐 */
+    .rate-block { margin-bottom: 26px; }
+
+    .rate-title {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .rate-title b {
+      font-size: 26px;
+      color: #eaf8ff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rate-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.10);
+      overflow: hidden;
+    }
+
+    .rate-bar span {
+      display: block;
+      height: 100%;
+      width: 0;
+      border-radius: 999px;
+      transition: width 0.5s ease;
+      background: linear-gradient(90deg, var(--cyan), var(--blue));
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.6);
+    }
+
+    .rate-bar.consume span {
+      background: linear-gradient(90deg, var(--violet), #c084fc);
+      box-shadow: 0 0 12px rgba(139, 92, 246, 0.6);
+    }
+
+    .mini-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px dashed rgba(56, 189, 248, 0.16);
+    }
+
+    .mini-stats div { font-size: 12px; color: var(--muted); }
+    .mini-stats b { display: block; margin-top: 6px; font-size: 20px; color: #dff4ff; font-variant-numeric: tabular-nums; }
+
+    /* 队列卡片 */
+    .queue-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+    .queue-card {
+      padding: 16px;
+      border-radius: 12px;
+      background: rgba(9, 21, 40, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.14);
+    }
+
+    .queue-card h3 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #c7e7ff;
+      letter-spacing: 1px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .badge {
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: var(--green);
+      background: rgba(52, 211, 153, 0.10);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      font-weight: 400;
+      letter-spacing: 0;
+    }
+
+    .badge.idle { color: var(--muted); background: rgba(127, 154, 184, 0.08); border-color: rgba(127, 154, 184, 0.25); }
+    .badge.dead { color: var(--red); background: rgba(248, 113, 113, 0.10); border-color: rgba(248, 113, 113, 0.35); }
+
+    .queue-num {
+      margin: 14px 0 2px;
+      font-size: 36px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #f2fbff;
+    }
+
+    .queue-num small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+
+    .queue-meta {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .queue-meta b { color: #cfeaff; font-variant-numeric: tabular-nums; }
+
+    .queue-card .name { margin-top: 8px; font-size: 10px; color: #4f6b88; word-break: break-all; }
+
+    /* 链路 */
+    .flow {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    .flow-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .node {
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      color: #cdefff;
+      white-space: nowrap;
+    }
+
+    .node.hot { border-color: rgba(34, 211, 238, 0.65); box-shadow: 0 0 16px rgba(34, 211, 238, 0.18); }
+    .node.warn { border-color: rgba(251, 191, 36, 0.45); color: #fde68a; background: rgba(251, 191, 36, 0.07); }
+    .node.bad { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; background: rgba(248, 113, 113, 0.08); }
+    .arrow { color: #476381; }
+
+    .flow-note {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed rgba(56, 189, 248, 0.16);
+      font-size: 11px;
+      line-height: 1.9;
+      color: var(--muted);
+    }
+
+    footer {
+      margin-top: 18px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: #4f6b88;
+    }
+
+    @media (max-width: 1280px) {
+      .kpis { grid-template-columns: repeat(3, 1fr); }
+      .chart-panel, .throughput-panel, .queue-panel, .flow-panel { grid-column: span 12; }
+    }
+
+    @media (max-width: 720px) {
+      body { padding: 16px; }
+      h1 { font-size: 20px; letter-spacing: 1px; }
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .queue-grid { grid-template-columns: 1fr; }
+      .meta .clock { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<header>
+  <div class="brand">
+    <div class="logo">MQ</div>
+    <div>
+      <h1>消息队列实时监控大屏</h1>
+      <p class="subtitle">RABBITMQ · 有限资源高并发调度</p>
+    </div>
+  </div>
+  <div class="meta">
+    <div class="status" id="status">
+      <span class="dot"></span>
+      <span id="statusText">连接中…</span>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="kpi accent">
+    <div class="label">主队列积压</div>
+    <div class="value"><span id="kpiReady">0</span><span class="unit">条</span></div>
+  </div>
+  <div class="kpi violet">
+    <div class="label">处理中（未确认）</div>
+    <div class="value"><span id="kpiUnacked">0</span><span class="unit">条</span></div>
+  </div>
+  <div class="kpi green">
+    <div class="label">在线消费者</div>
+    <div class="value"><span id="kpiConsumers">0</span><span class="unit">个</span></div>
+  </div>
+  <div class="kpi green">
+    <div class="label">累计完成</div>
+    <div class="value"><span id="kpiDone">0</span><span class="unit">个</span></div>
+  </div>
+  <div class="kpi danger" id="dlqKpi">
+    <div class="label">死信队列</div>
+    <div class="value"><span id="kpiDlq">0</span><span class="unit">条</span></div>
+  </div>
+</section>
+
+<main>
+  <section class="panel rate-limit-panel">
+    <h2>限流与令牌桶 <small>REDIS LUA 原子执行 · 网关 8088</small></h2>
+    <div class="rl-layout">
+      <div class="bucket-wrap">
+        <svg class="bucket" viewBox="0 0 120 170">
+          <defs>
+            <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#22d3ee" />
+              <stop offset="100%" stop-color="#3b82f6" />
+            </linearGradient>
+            <clipPath id="bucketClip">
+              <path d="M16 14 H104 L91 156 H29 Z" />
+            </clipPath>
+          </defs>
+          <rect id="bucketFill" x="0" y="156" width="120" height="0"
+                fill="url(#liquid)" opacity="0.82" clip-path="url(#bucketClip)" />
+          <path d="M16 14 H104 L91 156 H29 Z" fill="none"
+                stroke="rgba(56,189,248,0.55)" stroke-width="2" />
+          <line x1="10" y1="14" x2="110" y2="14" stroke="#22d3ee"
+                stroke-width="3" stroke-linecap="round" />
+        </svg>
+        <div class="bucket-value"><b id="tokenCount">0.0</b><span> / <i id="tokenCapacity">20</i></span></div>
+        <div class="bucket-caption">当前令牌数</div>
+      </div>
+
+      <div class="rl-params">
+        <div class="param"><span>补充速率</span><b id="rlRate">10</b><small>个 / 秒（稳态 QPS）</small></div>
+        <div class="param"><span>桶容量</span><b id="rlBurst">20</b><small>个（突发上限）</small></div>
+        <div class="param"><span>单次消耗</span><b id="rlCost">1</b><small>个令牌 / 请求</small></div>
+        <div class="param"><span>Key TTL</span><b id="rlTtl">—</b><small>空闲自动回收</small></div>
+        <div class="param good"><span>放行累计</span><b id="rlAllowed">0</b><small>次</small></div>
+        <div class="param danger"><span>限流命中</span><b id="rlDenied">0</b><small>次 429</small></div>
+        <div class="rl-key">当前限流桶：<b id="rlKey">—</b></div>
+      </div>
+
+      <div class="token-trend">
+        <div class="token-trend-head">
+          <span>令牌余量趋势</span>
+          <span class="badge" id="rlStatus">等待数据</span>
+        </div>
+        <svg id="tokenTrend" viewBox="0 0 600 150" preserveAspectRatio="none">
+          <g id="tokenGrid"></g>
+          <polyline id="tokenLine" fill="none" stroke="#22d3ee" stroke-width="2.5"
+                    stroke-linejoin="round" stroke-linecap="round" />
+        </svg>
+        <div class="token-note">
+          网关参数：10 个/秒 · 突发 20 · 单次 1；Lua 脚本在 Redis 单线程内完成
+          “读令牌 → 补充 → 扣减 → 写回”，天然原子，无需分布式锁。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel chart-panel">
+    <h2>队列积压趋势 <small>最近 2 分钟 · 每 2 秒采样</small></h2>
+    <div class="chart-wrap">
+      <svg id="trend" viewBox="0 0 1000 300" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.30" />
+            <stop offset="100%" stop-color="#22d3ee" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <g id="gridLines"></g>
+        <path id="areaMain" fill="url(#areaGradient)" d="" />
+        <polyline id="lineMain" fill="none" stroke="#22d3ee" stroke-width="2.5"
+                  stroke-linejoin="round" stroke-linecap="round" />
+        <polyline id="lineRetry" fill="none" stroke="#8b5cf6" stroke-width="2"
+                  stroke-dasharray="6 5" stroke-linejoin="round" stroke-linecap="round" />
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:#22d3ee"></i>主队列积压</span>
+      <span><i style="background:#8b5cf6"></i>重试队列</span>
+      <span><i style="background:#f87171"></i>死信队列仅看右侧卡片</span>
+    </div>
+  </section>
+
+  <section class="panel throughput-panel">
+    <h2>实时吞吐 <small>条 / 秒</small></h2>
+
+    <div class="rate-block">
+      <div class="rate-title"><span>入队速率</span><b id="ratePublish">0.0</b></div>
+      <div class="rate-bar"><span id="barPublish"></span></div>
+    </div>
+
+    <div class="rate-block">
+      <div class="rate-title"><span>消费速率</span><b id="rateDeliver">0.0</b></div>
+      <div class="rate-bar consume"><span id="barDeliver"></span></div>
+    </div>
+
+    <div class="mini-stats">
+      <div>累计提交<b id="statSubmitted">0</b></div>
+      <div>累计失败<b id="statFailed">0</b></div>
+      <div>重试队列<b id="statRetry">0</b></div>
+      <div>死信队列<b id="statDlq">0</b></div>
+    </div>
+  </section>
+
+  <section class="panel queue-panel">
+    <h2>队列状态 <small>READY / UNACKED / CONSUMERS</small></h2>
+    <div class="queue-grid" id="queueGrid"></div>
+  </section>
+
+  <section class="panel flow-panel">
+    <h2>处理链路</h2>
+    <div class="flow">
+      <div class="flow-row">
+        <span class="node">网关限流</span><span class="arrow">→</span>
+        <span class="node">后端二次限流</span><span class="arrow">→</span>
+        <span class="node hot">RabbitMQ</span>
+      </div>
+      <div class="flow-row">
+        <span class="node">消费者</span><span class="arrow">→</span>
+        <span class="node">大模型生成</span><span class="arrow">→</span>
+        <span class="node">完成</span>
+      </div>
+      <div class="flow-row">
+        <span class="node warn">失败</span><span class="arrow">→</span>
+        <span class="node warn">重试队列 10s</span><span class="arrow">→</span>
+        <span class="node">回到主队列</span>
+      </div>
+      <div class="flow-row">
+        <span class="node bad">超过 3 次</span><span class="arrow">→</span>
+        <span class="node bad">死信队列</span>
+      </div>
+    </div>
+    <div class="flow-note">
+      手动 ACK · prefetch=1 · SETNX 幂等<br />
+      分布式信号量限制同时调用大模型的任务数<br />
+      死信队列保留失败消息，便于追溯
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>数据来源：RabbitMQ Management API + Redis 计数器</span>
+  <span>自动刷新 2s · 按 F11 全屏展示</span>
+</footer>
+
+<script>
+  const API = '/api/ops/mq/metrics';
+  const RL_API = '/api/ops/rate-limit/metrics';
+  const REFRESH_MS = 2000;
+  const MAX_POINTS = 60;
+
+  const history = { main: [], retry: [], tokens: [] };
+  const numberState = new WeakMap();
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- 数字动画 ---------- */
+  function format(value, decimals) {
+    return decimals > 0 ? value.toFixed(decimals) : Math.round(value).toLocaleString('zh-CN');
+  }
+
+  function setNumber(el, value, decimals = 0) {
+    if (!el) return;
+    const to = Number(value) || 0;
+    const from = numberState.get(el) ?? 0;
+    numberState.set(el, to);
+
+    if (from === to) {
+      el.textContent = format(to, decimals);
+      return;
+    }
+
+    const start = performance.now();
+    const duration = 420;
+    const frame = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = format(from + (to - from) * eased, decimals);
+      if (t < 1) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- 时钟 ---------- */
+  function tickClock() {
+    const now = new Date();
+    $('clock').textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
+  }
+  setInterval(tickClock, 1000);
+  tickClock();
+
+  /* ---------- 状态灯 ---------- */
+  let offlineCount = 0;
+  function setOnline(online) {
+    const status = $('status');
+    status.classList.toggle('online', online);
+    status.classList.toggle('offline', !online);
+    $('statusText').textContent = online ? '后端在线' : '后端未连接';
+  }
+
+  /* ---------- 限流与令牌桶 ---------- */
+  function drawTokenChart() {
+    const W = 600, H = 150, PL = 34, PR = 8, PT = 10, PB = 16;
+    const capacity = Number($('tokenCapacity').textContent) || 20;
+    const innerW = W - PL - PR;
+    const innerH = H - PT - PB;
+
+    const x = (index) => PL + (index / (MAX_POINTS - 1)) * innerW;
+    const y = (value) => PT + innerH - (Math.min(capacity, Math.max(0, value)) / capacity) * innerH;
+
+    let grid = '';
+    for (let i = 0; i <= 3; i++) {
+      const value = (capacity / 3) * i;
+      const yy = y(value);
+      grid += `<line x1="${PL}" y1="${yy}" x2="${W - PR}" y2="${yy}"
+                stroke="rgba(56,189,248,0.10)" stroke-width="1"/>`;
+      grid += `<text x="${PL - 8}" y="${yy + 4}" text-anchor="end" class="axis-text">${Math.round(value)}</text>`;
+    }
+    $('tokenGrid').innerHTML = grid;
+
+    const values = history.tokens;
+    const offset = MAX_POINTS - values.length;
+    const points = values.map((value, i) =>
+      `${x(offset + i).toFixed(1)},${y(value).toFixed(1)}`).join(' ');
+    $('tokenLine').setAttribute('points', points);
+  }
+
+  function renderRateLimit(data) {
+    const gateway = data.gateway || {};
+    const bucket = data.bucket || {};
+    const stats = data.stats || {};
+
+    const capacity = Number(bucket.capacity || gateway.burstCapacity || 20);
+    const tokens = Number(bucket.tokens || 0);
+
+    setNumber($('tokenCount'), tokens, 1);
+    $('tokenCapacity').textContent = capacity;
+    $('rlRate').textContent = gateway.replenishRate ?? bucket.replenishRate ?? 0;
+    $('rlBurst').textContent = gateway.burstCapacity ?? capacity;
+    $('rlCost').textContent = gateway.requestedTokens ?? bucket.requestedTokens ?? 1;
+    $('rlTtl').textContent = (bucket.ttlSeconds ?? -1) > 0 ? `${bucket.ttlSeconds}s` : '—';
+    $('rlKey').textContent = bucket.key || '—';
+    setNumber($('rlAllowed'), stats.allowed || 0);
+    setNumber($('rlDenied'), stats.denied || 0);
+
+    const ratio = capacity > 0 ? Math.max(0, Math.min(1, tokens / capacity)) : 0;
+    const fillHeight = 142 * ratio;
+    const fill = $('bucketFill');
+    fill.setAttribute('height', fillHeight.toFixed(1));
+    fill.setAttribute('y', (156 - fillHeight).toFixed(1));
+
+    const status = $('rlStatus');
+    if (!bucket.active) {
+      status.textContent = '桶未创建';
+      status.className = 'badge idle';
+    } else if (ratio <= 0.1) {
+      status.textContent = '接近耗尽';
+      status.className = 'badge dead';
+    } else if (ratio < 0.5) {
+      status.textContent = '消耗中';
+      status.className = 'badge';
+    } else {
+      status.textContent = '桶充盈';
+      status.className = 'badge';
+    }
+
+    history.tokens.push(tokens);
+    if (history.tokens.length > MAX_POINTS) history.tokens.shift();
+    drawTokenChart();
+  }
+
+  /* ---------- 折线图 ---------- */
+  function drawChart() {
+    const W = 1000, H = 300, PAD_L = 42, PAD_R = 16, PAD_T = 18, PAD_B = 26;
+    const all = [...history.main, ...history.retry];
+    let max = Math.max(5, ...all);
+    max = Math.ceil(max / 5) * 5;
+
+    const innerW = W - PAD_L - PAD_R;
+    const innerH = H - PAD_T - PAD_B;
+
+    const x = (index) => PAD_L + (index / (MAX_POINTS - 1)) * innerW;
+    const y = (value) => PAD_T + innerH - (value / max) * innerH;
+
+    // 网格与刻度
+    const grid = $('gridLines');
+    let gridHtml = '';
+    for (let i = 0; i <= 4; i++) {
+      const value = (max / 4) * i;
+      const yy = y(value);
+      gridHtml += `<line x1="${PAD_L}" y1="${yy}" x2="${W - PAD_R}" y2="${yy}"
+                    stroke="rgba(56,189,248,0.10)" stroke-width="1"/>`;
+      gridHtml += `<text x="${PAD_L - 10}" y="${yy + 4}" text-anchor="end" class="axis-text">${Math.round(value)}</text>`;
+    }
+    grid.innerHTML = gridHtml;
+
+    const toPoints = (arr) => arr.map((value, i) => {
+      const offset = MAX_POINTS - arr.length;
+      return `${x(offset + i).toFixed(1)},${y(value).toFixed(1)}`;
+    }).join(' ');
+
+    $('lineMain').setAttribute('points', toPoints(history.main));
+    $('lineRetry').setAttribute('points', toPoints(history.retry));
+
+    if (history.main.length > 1) {
+      const offset = MAX_POINTS - history.main.length;
+      const points = toPoints(history.main);
+      const firstX = x(offset).toFixed(1);
+      const lastX = x(MAX_POINTS - 1).toFixed(1);
+      const baseY = (PAD_T + innerH).toFixed(1);
+      $('areaMain').setAttribute('d', `M ${firstX},${baseY} L ${points.replace(/ /g, ' L ')} L ${lastX},${baseY} Z`);
+    } else {
+      $('areaMain').setAttribute('d', '');
+    }
+  }
+
+  /* ---------- 队列卡片 ---------- */
+  const QUEUE_META = [
+    { key: 'main', title: '主队列', name: 'learning.resource.generate.queue' },
+    { key: 'retry', title: '重试队列', name: 'learning.resource.generate.retry.queue' },
+    { key: 'deadLetter', title: '死信队列', name: 'learning.resource.generate.dlq' }
+  ];
+
+  function buildQueueCards() {
+    $('queueGrid').innerHTML = QUEUE_META.map((meta) => `
+      <div class="queue-card">
+        <h3>${meta.title}<span class="badge idle" id="badge-${meta.key}">等待数据</span></h3>
+        <div class="queue-num"><span id="ready-${meta.key}">0</span><small>READY</small></div>
+        <div class="queue-meta">
+          <span>未确认 <b id="unacked-${meta.key}">0</b></span>
+          <span>消费者 <b id="consumers-${meta.key}">0</b></span>
+        </div>
+        <div class="name">${meta.name}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderQueueCard(meta, stats) {
+    setNumber($(`ready-${meta.key}`), stats.ready);
+    setNumber($(`unacked-${meta.key}`), stats.unacked);
+    setNumber($(`consumers-${meta.key}`), stats.consumers);
+
+    const badge = $(`badge-${meta.key}`);
+    if (!stats.available) {
+      badge.textContent = '数据不可用';
+      badge.className = 'badge idle';
+    } else if (meta.key === 'deadLetter') {
+      badge.textContent = stats.ready > 0 ? '存在死信' : '无死信';
+      badge.className = stats.ready > 0 ? 'badge dead' : 'badge idle';
+    } else if (meta.key === 'retry') {
+      badge.textContent = stats.ready > 0 ? '重试中' : '空闲';
+      badge.className = stats.ready > 0 ? 'badge' : 'badge idle';
+    } else {
+      badge.textContent = stats.consumers > 0 ? '消费者在线' : '无消费者';
+      badge.className = stats.consumers > 0 ? 'badge' : 'badge idle';
+    }
+  }
+
+  /* ---------- 渲染 ---------- */
+  function render(data) {
+    const main = data.main || {};
+    const retry = data.retry || {};
+    const deadLetter = data.deadLetter || {};
+    const counters = data.counters || {};
+
+    setNumber($('kpiReady'), main.ready || 0);
+    setNumber($('kpiUnacked'), main.unacked || 0);
+    setNumber($('kpiConsumers'), main.consumers || 0);
+    setNumber($('kpiDone'), counters.done || 0);
+    setNumber($('kpiDlq'), deadLetter.ready || 0);
+
+    $('dlqKpi').classList.toggle('active', (deadLetter.ready || 0) > 0);
+
+    const publishRate = Number(main.publishRate || 0);
+    const deliverRate = Number(main.deliverRate || 0);
+    setNumber($('ratePublish'), publishRate, 1);
+    setNumber($('rateDeliver'), deliverRate, 1);
+
+    const scale = Math.max(5, publishRate, deliverRate);
+    $('barPublish').style.width = `${Math.min(100, (publishRate / scale) * 100)}%`;
+    $('barDeliver').style.width = `${Math.min(100, (deliverRate / scale) * 100)}%`;
+
+    setNumber($('statSubmitted'), counters.submitted || 0);
+    setNumber($('statFailed'), counters.failed || 0);
+    setNumber($('statRetry'), retry.ready || 0);
+    setNumber($('statDlq'), deadLetter.ready || 0);
+
+    QUEUE_META.forEach((meta) => renderQueueCard(meta, data[meta.key] || { available: false }));
+
+    history.main.push(main.ready || 0);
+    history.retry.push(retry.ready || 0);
+    if (history.main.length > MAX_POINTS) history.main.shift();
+    if (history.retry.length > MAX_POINTS) history.retry.shift();
+    drawChart();
+  }
+
+  /* ---------- 轮询 ---------- */
+  async function fetchData(url) {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    if (payload.code !== 0) throw new Error(payload.message || '接口返回异常');
+    return payload.data || {};
+  }
+
+  async function poll() {
+    const [mq, rateLimit] = await Promise.allSettled([
+      fetchData(API),
+      fetchData(RL_API)
+    ]);
+
+    if (mq.status === 'fulfilled') {
+      offlineCount = 0;
+      setOnline(true);
+      render(mq.value);
+    } else {
+      offlineCount += 1;
+      if (offlineCount >= 2) setOnline(false);
+      console.warn('[mq-dashboard] 拉取队列指标失败:', mq.reason?.message || mq.reason);
+    }
+
+    if (rateLimit.status === 'fulfilled') {
+      renderRateLimit(rateLimit.value);
+    } else {
+      console.warn('[mq-dashboard] 拉取限流指标失败:', rateLimit.reason?.message || rateLimit.reason);
+    }
+  }
+
+  buildQueueCards();
+  drawChart();
+  drawTokenChart();
+  poll();
+  setInterval(poll, REFRESH_MS);
+</script>
+</body>
+</html>
