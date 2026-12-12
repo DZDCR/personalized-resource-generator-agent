@@ -6,11 +6,10 @@ const routes = [
 <<<<<<< HEAD
 <<<<<<< HEAD
   { path: '/', name: 'chat', component: () => import('../views/Chat.vue') },
-  { path: '/im', name: 'im', component: () => import('../views/RealtimeChat.vue') },
   { path: '/resources', name: 'resources', component: () => import('../views/Resources.vue') },
-  { path: '/upload', name: 'upload', component: () => import('../views/Upload.vue') },
   { path: '/path', name: 'path', component: () => import('../views/PathMap.vue') },
   { path: '/dashboard', name: 'dashboard', component: () => import('../views/Dashboard.vue') },
+<<<<<<< HEAD
   { path: '/logs', name: 'logs', component: () => import('../views/LogConsole.vue') }
 =======
   { path: '/login', name: 'login', component: () => import('../views/auth/Login.vue'), meta: { public: true } },
@@ -76,6 +75,10 @@ const routes = [
   // 兜底：未知路径给友好 404，而不是空白页
   { path: '/:pathMatch(.*)*', name: 'not-found', meta: { title: '页面不存在' }, component: () => import('../views/NotFound.vue') }
 >>>>>>> dev-pg-homework
+=======
+  // 新增兜底，放最后！
+  {path: '/:pathMatch(.*)*',component: () => import('../views/NotFound.vue')}
+>>>>>>> feat/update-code
 ]
 
 const router = createRouter({

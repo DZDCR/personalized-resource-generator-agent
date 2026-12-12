@@ -1,0 +1,122 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>设计Token+响应式完整Demo</title>
+    <link rel="stylesheet" href="./global.css">
+</head>
+<body>
+    <!--导航栏：当前页高亮 active-->
+    <nav class="nav-bar">
+        <div class="grid-container">
+            <a href="#" class="active">首页</a>
+            <a href="#">列表</a>
+            <a href="#">关于</a>
+        </div>
+    </nav>
+
+    <div class="grid-container">
+        <h2>CSS设计Token + 栅格响应式演示</h2>
+
+        <!-- 表单：label for 和 input id 绑定，无障碍要求 -->
+        <div class="card col-12">
+            <h3>用户表单</h3>
+            <form id="userForm">
+                <div class="form-item">
+                    <label for="username">用户名</label>
+                    <input id="username" type="text" placeholder="请输入用户名">
+                    <div class="error-tip" id="nameError"></div>
+                </div>
+                <div class="form-item">
+                    <label for="pwd">密码</label>
+                    <input id="pwd" type="password">
+                </div>
+                <button class="btn" id="submitBtn">提交表单</button>
+            </form>
+        </div>
+
+        <br>
+        <h3>模拟数据区域（切换四种业务状态）</h3>
+        <div>
+            <button class="btn" onclick="setState('loading')">切换-加载中</button>
+            <button class="btn" onclick="setState('empty')">切换-空数据</button>
+            <button class="btn btn-danger" onclick="setState('error')">切换-加载错误</button>
+            <button class="btn" onclick="setState('normal')">切换-正常数据</button>
+        </div>
+
+        <!--状态容器-->
+        <div id="stateWrap">
+            <!-- 正常状态：12列栅格，多卡片布局 -->
+            <div id="viewNormal" style="display:none">
+                <div class="grid-row">
+                    <div class="col-4">
+                        <div class="card">
+                            <h4>卡片1</h4>
+                            <p>使用12列栅格，桌面4列一行，平板2列，手机单列。全部尺寸取自CSS变量token。</p>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="card">
+                            <h4>卡片2</h4>
+                            <p>所有间距字号颜色，不写死px，全部引用 :root 的设计Token。</p>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="card">
+                            <h4>卡片3</h4>
+                            <p>媒体查询修改token，实现一套变量多端适配。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="viewLoading" class="state-loading" style="display:none">⏳数据正在加载，请稍候……</div>
+            <div id="viewEmpty" class="state-empty" style="display:none">📭暂无数据，请添加内容</div>
+            <div id="viewError" class="state-error" style="display:none">
+                ❌数据加载失败
+                <br>
+                <button class="btn" onclick="setState('normal')">重试</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        //切换页面4种状态：loading / empty / error / normal
+        function setState(mode) {
+            document.getElementById('viewLoading').style.display = 'none';
+            document.getElementById('viewEmpty').style.display = 'none';
+            document.getElementById('viewError').style.display = 'none';
+            document.getElementById('viewNormal').style.display = 'none';
+            if (mode === 'loading') document.getElementById('viewLoading').style.display = 'block';
+            if (mode === 'empty') document.getElementById('viewEmpty').style.display = 'block';
+            if (mode === 'error') document.getElementById('viewError').style.display = 'block';
+            if (mode === 'normal') document.getElementById('viewNormal').style.display = 'block';
+        }
+        //默认打开为正常数据
+        setState('normal');
+
+        //表单校验，提交后禁用按钮，防重复点击
+        const form = document.getElementById('userForm');
+        const submitBtn = document.getElementById('submitBtn');
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const userName = document.getElementById('username').value.trim();
+            const nameErr = document.getElementById('nameError');
+            if (!userName) {
+                nameErr.innerText = "用户名不能为空！";
+                return;
+            }
+            nameErr.innerText = "";
+            submitBtn.disabled = true;
+            submitBtn.innerText = "提交中……";
+            //模拟接口请求
+            setTimeout(() => {
+                submitBtn.disabled = false;
+                submitBtn.innerText = "提交表单";
+                alert("表单提交完成");
+            }, 2000)
+        })
+    </script>
+</body>
+</html>

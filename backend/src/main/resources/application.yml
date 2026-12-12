@@ -12,6 +12,8 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcTransactionManagerAutoConfiguration
+  elasticsearch:
+    uris: http://127.0.0.1:9200
   application:
     name: learning-agent-system
   servlet:
@@ -26,6 +28,7 @@ spring:
       enabled: true
   datasource:
 <<<<<<< HEAD
+<<<<<<< HEAD
     # MySQL 8.x；createDatabaseIfNotExist 便于本地首次启动自动建库
     url: jdbc:mysql://localhost:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
     username: learning
@@ -37,6 +40,11 @@ spring:
     username: ${MYSQL_USERNAME:root}
     password: "${MYSQL_PASSWORD:}"
 >>>>>>> dev-pg-homework
+=======
+    url: jdbc:mysql://localhost:3306/learning?useSSL=false&serverTimezone=Asia/Shanghai
+    username: root
+    password: 123456
+>>>>>>> feat/update-code
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -46,6 +54,7 @@ spring:
     properties:
       hibernate:
         format_sql: true
+<<<<<<< HEAD
 <<<<<<< HEAD
   flyway:
     enabled: true
@@ -58,6 +67,9 @@ spring:
       max-request-size: 200MB
       file-size-threshold: 2MB
 >>>>>>> big-screen
+=======
+        dialect: org.hibernate.dialect.MySQL8Dialect
+>>>>>>> feat/update-code
   data:
     redis:
       host: localhost
