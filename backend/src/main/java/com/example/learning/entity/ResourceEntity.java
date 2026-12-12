@@ -41,11 +41,15 @@ public class ResourceEntity {
 
     /** 结构化产物 JSON */
 <<<<<<< HEAD
+<<<<<<< HEAD
     @Lob
 =======
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
 >>>>>>> big-screen
+=======
+    @Column(columnDefinition = "json")
+>>>>>>> dev-pg-homework
     private String contentJson;
 
     /** Qdrant 向量 id（语义检索） */
@@ -53,11 +57,15 @@ public class ResourceEntity {
 
     /** 元信息：知识点清单、预估时长等 */
 <<<<<<< HEAD
+<<<<<<< HEAD
     @Lob
 =======
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
 >>>>>>> big-screen
+=======
+    @Column(columnDefinition = "json")
+>>>>>>> dev-pg-homework
     private String metaJson;
 
     /** 由哪个任务生成（幂等去重） */

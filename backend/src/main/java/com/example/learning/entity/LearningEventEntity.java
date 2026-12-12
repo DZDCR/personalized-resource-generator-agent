@@ -25,7 +25,11 @@ public class LearningEventEntity {
     @Column(length = 64)
     private String eventType;
 
+<<<<<<< HEAD
     @Lob
+=======
+    @Column(columnDefinition = "json")
+>>>>>>> dev-pg-homework
     private String payloadJson;
 
     private Instant createdAt;

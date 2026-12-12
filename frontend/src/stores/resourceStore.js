@@ -24,5 +24,5 @@ export const useResourceStore = defineStore('resource', () => {
     }
   }
 
-  return { list, generating, currentTaskId, refresh, generate }
+  return { studentId, list, generating, currentTaskId, refresh, generate }
 })

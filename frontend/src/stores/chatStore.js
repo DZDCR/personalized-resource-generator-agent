@@ -7,26 +7,65 @@ export const useChatStore = defineStore('chat', () => {
   const profile = ref(null)
   const messages = ref([])
   const loading = ref(false)
+  const profileLoading = ref(false)
+  const error = ref('')
+  const profileError = ref('')
+  const lastQuestion = ref('')
 
   async function loadProfile() {
-    const res = await getProfile(studentId.value)
-    profile.value = res.data
+    profileLoading.value = true
+    profileError.value = ''
+    try {
+      const res = await getProfile(studentId.value)
+      profile.value = res.data
+    } catch (e) {
+      profileError.value = e?.message || '画像加载失败'
+    } finally {
+      profileLoading.value = false
+    }
   }
 
   async function send(text) {
-    if (!text.trim()) return
-    messages.value.push({ role: 'user', text })
+    const value = text.trim()
+    if (!value || loading.value) return
+    messages.value.push({ role: 'user', text: value })
+    lastQuestion.value = value
+    await requestReply(value)
+  }
+
+  async function requestReply(value) {
     loading.value = true
+    error.value = ''
     try {
-      const res = await sendChat(studentId.value, text)
+      const res = await sendChat(studentId.value, value)
       messages.value.push({ role: 'assistant', text: res.data.reply })
       if (res.data.mode === 'PROFILE_BUILDING') {
         await loadProfile()
       }
+    } catch (e) {
+      error.value = e?.message || '回复生成失败，请稍后重试'
     } finally {
       loading.value = false
     }
   }
 
-  return { studentId, profile, messages, loading, loadProfile, send }
+  /** 失败后重试上一条问题，不重复插入用户气泡。 */
+  function retry() {
+    if (lastQuestion.value && !loading.value) {
+      requestReply(lastQuestion.value)
+    }
+  }
+
+  return {
+    studentId,
+    profile,
+    messages,
+    loading,
+    profileLoading,
+    error,
+    profileError,
+    loadProfile,
+    send,
+    retry
+  }
 })

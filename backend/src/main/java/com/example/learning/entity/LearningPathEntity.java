@@ -25,7 +25,11 @@ public class LearningPathEntity {
     private String targetTopic;
 
     /** 路径 JSON（节点序列 + 资源id） */
+<<<<<<< HEAD
     @Lob
+=======
+    @Column(columnDefinition = "json")
+>>>>>>> dev-pg-homework
     private String planJson;
 
     /** 版本号 */

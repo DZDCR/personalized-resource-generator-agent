@@ -159,6 +159,10 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+<<<<<<< HEAD
+=======
+        <!-- demo profile：无 Docker 时用内存 H2 启动聊天演示；生产仍使用 MySQL -->
+>>>>>>> dev-pg-homework
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>

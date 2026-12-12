@@ -186,7 +186,11 @@ ws://localhost:8080/ws/im?studentId=2
 
 ## 6. 本地演示（需 MySQL，无 Docker）
 
+<<<<<<< HEAD
 后端内置 `demo` profile（MySQL + 演示数据），不需要 Redis：
+=======
+后端内置 `demo` profile（内存 H2 + 演示数据），不需要 MySQL/Redis：
+>>>>>>> dev-pg-homework
 
 ```bat
 :: Windows
@@ -211,7 +215,11 @@ npm run dev
 
 > 不要使用 `mvn spring-boot:run -Dspring-boot.run.useTestClasspath=true`。当前项目路径包含中文时，Spring Boot Maven Plugin 的 `@argfile` 可能丢失 `target/classes`，表现为 `ClassNotFoundException: com.example.learning.LearningApplication`。`run-demo` 脚本改为直接读取 UTF-8 classpath 后用 `java -cp` 启动，已规避该问题。
 
+<<<<<<< HEAD
 演示库为 MySQL 的 `learning` 库，重启后数据保留；生产同样使用 `application.yml` 中的 MySQL 配置。
+=======
+演示库为内存 H2，重启即重置；生产使用 `application.yml` 中的 MySQL 配置。
+>>>>>>> dev-pg-homework
 
 ## 7. 后续演进
 

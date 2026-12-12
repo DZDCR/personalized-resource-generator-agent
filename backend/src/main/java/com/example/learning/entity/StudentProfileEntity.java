@@ -22,7 +22,11 @@ public class StudentProfileEntity {
     private Long studentId;
 
     /** 画像 JSON 全文（含 ≥6 维度） */
+<<<<<<< HEAD
     @Lob
+=======
+    @Column(columnDefinition = "json")
+>>>>>>> dev-pg-homework
     private String profileJson;
 
     /** 版本号，每次更新 +1 */

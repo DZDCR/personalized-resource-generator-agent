@@ -39,7 +39,11 @@
 │  OpenAI 兼容 API，双模型路由     │                             │
 └───────────────────────────────┴─────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────┐
+<<<<<<< HEAD
 │  MySQL 8.0 (JPA)    Redis    RabbitMQ(异步埋点)  定时任务      │
+=======
+│  MySQL (JPA)        Redis    RabbitMQ(异步埋点)  定时任务      │
+>>>>>>> dev-pg-homework
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -184,7 +188,11 @@ growth    = 画像 score 周环比增长率（归一化）
 
 ```
 docker-compose（docker/docker-compose.yml）：
+<<<<<<< HEAD
   MySQL 8.0 / Redis / RabbitMQ / Neo4j / Qdrant
+=======
+  MySQL / Redis / RabbitMQ / Neo4j / Qdrant
+>>>>>>> dev-pg-homework
   └─ backend: mvn spring-boot:run（或容器化）
 
 生产建议：

@@ -30,7 +30,11 @@ public class QuizRecordEntity {
     private Double score;
 
     /** 答案 JSON */
+<<<<<<< HEAD
     @Lob
+=======
+    @Column(columnDefinition = "json")
+>>>>>>> dev-pg-homework
     private String answersJson;
 
     /** 用时秒 */

@@ -1,6 +1,13 @@
 <template>
-  <div>
-    <el-card shadow="never" style="margin-bottom: 16px">
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">资料上传</h1>
+        <p class="page-subtitle">大文件分片续传、小文件批量直传，上传进度与失败原因都可在队列中查看。</p>
+      </div>
+    </header>
+
+    <el-card shadow="never">
       <template #header>
         <div class="head">
           <span>文件上传</span>
@@ -21,7 +28,12 @@
       <div
         class="dropzone"
         :class="{ over: dragOver }"
+        role="button"
+        tabindex="0"
+        aria-label="选择或拖拽文件上传"
         @click="pickFiles"
+        @keydown.enter.prevent="pickFiles"
+        @keydown.space.prevent="pickFiles"
         @dragover.prevent="dragOver = true"
         @dragleave.prevent="dragOver = false"
         @drop.prevent="onDrop"
@@ -29,7 +41,7 @@
         <div class="dz-title">拖拽文件到此处，或点击选择（支持批量，小文件自动快速上传）</div>
         <div class="dz-sub">浏览器逐片发送，不在本地拼装完整文件；分片由 RustFS 在服务端合并</div>
       </div>
-      <input ref="fileInput" type="file" multiple hidden @change="onInputChange" />
+      <input ref="fileInput" type="file" multiple hidden aria-hidden="true" @change="onInputChange" />
 
       <div class="limits">
         分片 {{ formatSize(config.chunkSize) }} · 单文件上限 {{ formatSize(config.maxFileSize) }} ·
@@ -37,7 +49,7 @@
       </div>
     </el-card>
 
-    <el-card shadow="never" style="margin-bottom: 16px">
+    <el-card shadow="never">
       <template #header>
         <div class="head">
           <span>上传队列</span>
@@ -854,74 +866,69 @@ function formatSpeed(bytesPerSecond) {
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
 
 .syncing {
-  font-size: 12px;
-  color: #909399;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .hint {
-  font-size: 12px;
-  color: #909399;
-}
-
-
-.hint {
-  font-size: 12px;
-  color: #909399;
-  font-weight: 400;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
 }
 
 .waiting-tip {
-  margin-right: 10px;
-  color: #e6a23c;
+  margin-right: 8px;
+  color: var(--color-warning);
 }
 
 .toolbar {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .dropzone {
-  border: 1px dashed #c0c4cc;
-  border-radius: 8px;
-  padding: 28px 16px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 32px 16px;
   text-align: center;
   cursor: pointer;
-  transition: all 0.2s;
-  background: #fafafa;
+  transition: border-color 0.2s ease, background 0.2s ease;
+  background: var(--color-surface-soft);
 }
 
 .dropzone:hover,
+.dropzone:focus-visible,
 .dropzone.over {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
 }
 
 .dz-title {
-  font-size: 14px;
-  color: #303133;
+  font-size: var(--text-sm);
+  color: var(--color-text);
 }
 
 .dz-sub {
-  margin-top: 6px;
-  font-size: 12px;
-  color: #909399;
+  margin-top: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .limits {
-  margin-top: 10px;
-  font-size: 12px;
-  color: #909399;
+  margin-top: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .sub {
-  margin-top: 2px;
-  font-size: 12px;
-  color: #909399;
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 </style>

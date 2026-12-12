@@ -1,12 +1,21 @@
 <template>
-  <div class="log-page">
-    <!-- 工具条：筛选 + 实时控制 -->
-    <el-card shadow="never" :body-style="{ padding: '12px' }">
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">日志控制台</h1>
+        <p class="page-subtitle">按级别与关键字筛选运行日志，支持实时流、级别热更新与演示链路。</p>
+      </div>
+    </header>
+
+    <div class="log-page">
+      <!-- 工具条：筛选 + 实时控制 -->
+    <el-card shadow="never" :body-style="{ padding: '16px' }">
       <div class="toolbar">
         <el-select
           v-model="filter.level"
           size="small"
           clearable
+          aria-label="日志级别筛选"
           placeholder="全部级别"
           style="width: 130px"
         >
@@ -16,6 +25,7 @@
           v-model="filter.keyword"
           size="small"
           clearable
+          aria-label="日志关键字搜索"
           placeholder="搜索消息 / 异常堆栈 / logger / traceId"
           style="width: 270px"
         />
@@ -23,6 +33,7 @@
           v-model="filter.logger"
           size="small"
           clearable
+          aria-label="日志 logger 筛选"
           placeholder="logger 关键词，如 agent 或 TutorAgent"
           style="width: 250px"
         />
@@ -90,14 +101,15 @@
     </el-card>
 
     <!-- 演示区：把框架能力变成可点的按钮 -->
-    <el-card shadow="never" :body-style="{ padding: '12px' }">
+    <el-card shadow="never" :body-style="{ padding: '16px' }">
       <div class="toolbar">
-        <el-select v-model="demo.level" size="small" style="width: 110px">
+        <el-select v-model="demo.level" size="small" aria-label="演示日志级别" style="width: 110px">
           <el-option v-for="lv in LEVELS" :key="lv" :label="lv" :value="lv" />
         </el-select>
         <el-input
           v-model="demo.message"
           size="small"
+          aria-label="演示日志内容"
           placeholder="日志内容，支持 {} 占位符"
           style="width: 300px"
           @keyup.enter="writeOne"
@@ -115,6 +127,7 @@
         级别不满足的日志连参数都不会被拼接，开销接近于零。
       </div>
     </el-card>
+    </div>
   </div>
 </template>
 
@@ -365,7 +378,7 @@ onBeforeUnmount(() => {
 .log-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .toolbar {
@@ -380,13 +393,13 @@ onBeforeUnmount(() => {
 }
 
 .meta {
-  margin-top: 10px;
+  margin-top: 8px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
-  font-size: 12px;
-  color: #909399;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .level-count {
@@ -402,40 +415,40 @@ onBeforeUnmount(() => {
   height: calc(100vh - 400px);
   min-height: 300px;
   overflow: auto;
-  background: #1b1d23;
-  color: #d4d7dd;
+  background: var(--log-bg);
+  color: var(--log-text);
   font-family: Consolas, 'JetBrains Mono', Menlo, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.7;
-  padding: 8px 12px;
+  padding: 8px 16px;
 }
 
 .line {
   display: flex;
   gap: 8px;
-  padding: 1px 0;
+  padding: 4px 0;
   border-radius: 2px;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .line:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--log-hover-bg);
 }
 
 .time {
   flex: 0 0 80px;
-  color: #7f8698;
+  color: var(--log-text-muted);
 }
 
 .lv {
   flex: 0 0 46px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .logger {
   flex: 0 0 160px;
-  color: #8ab4f8;
+  color: var(--log-info);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -450,17 +463,17 @@ onBeforeUnmount(() => {
 }
 
 .hit {
-  color: #409eff;
+  color: var(--log-info-strong);
 }
 
 .trace {
   flex: 0 0 96px;
-  color: #b39ddb;
+  color: var(--log-accent);
   cursor: pointer;
 }
 
 .trace.muted {
-  color: #4a4f5c;
+  color: var(--log-text-muted);
   cursor: default;
 }
 
@@ -470,92 +483,92 @@ onBeforeUnmount(() => {
 
 .stack-btn {
   flex: 0 0 auto;
-  color: #8ab4f8;
+  color: var(--log-info);
   cursor: pointer;
 }
 
 .stack {
-  margin: 4px 0 8px 86px;
-  padding: 8px 10px;
-  background: #262a33;
-  border-left: 2px solid #ff6b6b;
-  color: #ffb3b3;
+  margin: 8px 0 8px 88px;
+  padding: 8px 8px;
+  background: var(--log-bg-soft);
+  border-left: 2px solid var(--log-error);
+  color: var(--log-error-text);
   white-space: pre-wrap;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 
 .empty {
   padding: 32px;
   text-align: center;
-  color: #6b7280;
+  color: var(--log-dim);
 }
 
 .stream-state {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: #909399;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .stream-state .dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c0c4cc;
+  background: var(--log-scrollbar);
   display: inline-block;
 }
 
 .stream-state.open .dot {
-  background: #67c23a;
+  background: var(--log-level-info);
 }
 
 .stream-state.connecting .dot {
-  background: #e6a23c;
+  background: var(--log-level-warn);
 }
 
 .lv-error .lv,
 .lv-error .msg {
-  color: #ff6b6b;
+  color: var(--log-error);
 }
 
 .lv-warn .lv,
 .lv-warn .msg {
-  color: #ffb454;
+  color: var(--log-number);
 }
 
 .lv-info .lv {
-  color: #4ec9b0;
+  color: var(--log-string);
 }
 
 .lv-debug .lv {
-  color: #7dcfff;
+  color: var(--log-key);
 }
 
 .lv-trace .lv {
-  color: #8b93a7;
+  color: var(--log-punct);
 }
 
 .level-count.lv-error {
-  color: #f56c6c;
+  color: var(--color-danger);
 }
 
 .level-count.lv-warn {
-  color: #e6a23c;
+  color: var(--color-warning);
 }
 
 .hint {
-  margin-top: 10px;
-  font-size: 12px;
-  color: #909399;
+  margin-top: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
   line-height: 1.7;
 }
 
 .hint code {
-  background: #f4f4f5;
-  padding: 1px 4px;
+  background: var(--log-chip-bg);
+  padding: 4px 8px;
   border-radius: 3px;
-  color: #606266;
+  color: var(--log-chip-text);
 }
 </style>

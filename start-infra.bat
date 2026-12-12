@@ -12,7 +12,7 @@ REM ===========================================================================
 echo ========================================
 echo  Learning System - infrastructure only
 echo ========================================
-echo  postgres 5432 / redis 6379 / rabbitmq 5672
+echo  mysql 3306 / redis 6379 / rabbitmq 5672
 echo  neo4j 7687 / qdrant 6333 / rustfs 9000 / tusd 1080
 echo ========================================
 echo.
@@ -24,7 +24,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-docker compose -f docker\docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant rustfs tusd
+docker compose -f docker\docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant rustfs tusd
 if errorlevel 1 (
   echo [ERROR] docker compose failed.
   pause
@@ -32,8 +32,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo Waiting for 5432 / 6379 / 9000 / 1080 ...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-ports.ps1" -Ports 5432,6379,9000,1080
+echo Waiting for 3306 / 6379 / 9000 / 1080 ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-ports.ps1" -Ports 3306,6379,9000,1080
 
 echo.
 echo ========================================

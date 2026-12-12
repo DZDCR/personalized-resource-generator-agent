@@ -61,8 +61,8 @@ function statusType(status) {
 </script>
 
 <style scoped>
-.progress-item { padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+.progress-item { padding: 8px 0; border-bottom: 1px solid var(--color-border-soft); }
 .item-header { display: flex; justify-content: space-between; align-items: center; }
-.agent-name { font-weight: 500; }
-.item-message { font-size: 12px; color: #999; margin-top: 4px; }
+.agent-name { font-weight: var(--font-weight-medium); }
+.item-message { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: 8px; }
 </style>

@@ -2,6 +2,7 @@ version: "3.8"
 
 services:
   mysql:
+<<<<<<< HEAD
     image: mysql:8.0
     container_name: learning-mysql
     environment:
@@ -9,13 +10,26 @@ services:
       MYSQL_USER: learning
       MYSQL_PASSWORD: learning123
       MYSQL_ROOT_PASSWORD: root123
+=======
+    image: mysql:8.4
+    container_name: learning-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: learning
+      MYSQL_USER: learning
+      MYSQL_PASSWORD: learning123
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+>>>>>>> dev-pg-homework
     ports:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+<<<<<<< HEAD
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+=======
+>>>>>>> dev-pg-homework
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ulearning -plearning123 --silent"]
       interval: 10s
@@ -161,7 +175,11 @@ services:
       dockerfile: ../docker/Dockerfile.backend
     container_name: learning-backend
     environment:
+<<<<<<< HEAD
       SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+=======
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+>>>>>>> dev-pg-homework
       SPRING_DATASOURCE_USERNAME: learning
       SPRING_DATASOURCE_PASSWORD: learning123
       SPRING_DATA_NEO4J_URI: bolt://neo4j:7687
