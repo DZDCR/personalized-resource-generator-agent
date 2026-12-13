@@ -1,6 +1,7 @@
 package com.example.learning.service;
 
 import com.example.learning.common.BizException;
+import com.example.learning.logging.core.LogText;
 import com.example.learning.dto.im.*;
 import com.example.learning.entity.ChatConversationEntity;
 import com.example.learning.entity.ChatMemberEntity;
@@ -198,8 +199,9 @@ public class ImService {
         String senderNo = studentRepository.findById(senderId)
                 .map(StudentEntity::getStudentNo)
                 .orElse("-");
-        log.info("消息已保存 conversationId={} seq={} studentId={} 学号={} 姓名={} 长度={}",
-                conversationId, seq, senderId, senderNo, sender.getDisplayName(), text.length());
+        // 操作日志要能回答「谁说了什么」：记内容摘要而不是长度
+        log.info("消息已保存 conversationId={} seq={} studentId={} 学号={} 姓名={} 内容=\"{}\"",
+                conversationId, seq, senderId, senderNo, sender.getDisplayName(), LogText.brief(text));
         return toDto(message);
     }
 

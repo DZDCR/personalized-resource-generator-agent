@@ -1,6 +1,7 @@
 package com.example.learning.logging.web;
 
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.core.LogChannel;
 import com.example.learning.logging.core.LogLevel;
 import com.example.learning.logging.core.LogManager;
 import com.example.learning.logging.core.MemoryAppender;
@@ -47,6 +48,8 @@ public class LogController {
             @RequestParam(required = false) String level,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String logger,
+            // 通道：SYSTEM / OPERATION / LOGIN，空表示不过滤
+            @RequestParam(required = false) String channel,
             @RequestParam(defaultValue = "0") long afterSeq,
             @RequestParam(defaultValue = "200") int limit) {
 
@@ -54,6 +57,7 @@ public class LogController {
         int safeLimit = Math.max(1, Math.min(limit, MAX_LIMIT));
 
         LogLevel minLevel = (level == null || level.isBlank()) ? null : LogLevel.parse(level, null);
+        LogChannel channelFilter = LogChannel.parse(channel);
         // 多个关键字按「同时包含」处理：搜 "生成 失败" 只返回两者都出现的日志
         String[] terms = (keyword == null || keyword.isBlank())
                 ? null
@@ -63,7 +67,7 @@ public class LogController {
         List<MemoryAppender.StoredLog> all = memory == null ? List.of() : memory.snapshotAfter(afterSeq);
         List<LogItem> matched = new ArrayList<>();
         for (MemoryAppender.StoredLog stored : all) {
-            if (matches(stored, minLevel, terms, loggerFilter)) {
+            if (matches(stored, minLevel, terms, loggerFilter, channelFilter)) {
                 matched.add(LogItem.of(stored));
             }
         }
@@ -93,12 +97,21 @@ public class LogController {
         for (LogLevel level : List.of(LogLevel.DEBUG, LogLevel.INFO, LogLevel.WARN, LogLevel.ERROR)) {
             byLevel.put(level.name(), 0);
         }
+        // 通道计数：控制台的分栏标签要显示「系统 320 / 操作 45 / 登录 2」，
+        // 计数必须基于全量缓冲，不能拿筛过的结果算
+        Map<String, Integer> byChannel = new LinkedHashMap<>();
+        for (LogChannel channel : LogChannel.values()) {
+            byChannel.put(channel.name(), 0);
+        }
         if (memory != null) {
             for (MemoryAppender.StoredLog stored : memory.snapshot()) {
                 byLevel.merge(stored.event().level().name(), 1, Integer::sum);
+                byChannel.merge(LogChannel.of(stored.event().loggerName(), stored.event().message()).name(),
+                        1, Integer::sum);
             }
         }
         stats.put("levelCounts", byLevel);
+        stats.put("channelCounts", byChannel);
         stats.put("subscribers", streamService.subscriberCount());
         return ApiResult.success(stats);
     }
@@ -149,9 +162,15 @@ public class LogController {
      *   <li>堆栈渲染有成本（每次都要拼字符串），只在其他字段都没命中时才做。</li>
      * </ul>
      */
-    private boolean matches(MemoryAppender.StoredLog stored, LogLevel minLevel, String[] terms, String loggerFilter) {
+    private boolean matches(MemoryAppender.StoredLog stored, LogLevel minLevel, String[] terms,
+                            String loggerFilter, LogChannel channelFilter) {
         var event = stored.event();
         if (minLevel != null && !minLevel.allows(event.level())) {
+            return false;
+        }
+
+        if (channelFilter != null
+                && LogChannel.of(event.loggerName(), event.message()) != channelFilter) {
             return false;
         }
 

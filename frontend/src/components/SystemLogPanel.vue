@@ -3,6 +3,9 @@
     <!-- 工具条：筛选 + 实时控制 -->
     <el-card shadow="never" :body-style="{ padding: '12px' }">
       <div class="toolbar">
+        <el-select v-model="filter.channel" size="small" style="width: 120px">
+          <el-option v-for="ch in CHANNELS" :key="ch.value" :label="ch.label" :value="ch.value" />
+        </el-select>
         <el-select
           v-model="filter.level"
           size="small"
@@ -54,6 +57,9 @@
           class="level-count"
           :class="'lv-' + String(lv).toLowerCase()"
         >{{ lv }} {{ count }}</span>
+        <span class="channel-count">
+          通道：系统 {{ stats.channelCounts?.SYSTEM ?? 0 }} / 操作 {{ stats.channelCounts?.OPERATION ?? 0 }} / 登录 {{ stats.channelCounts?.LOGIN ?? 0 }}
+        </span>
       </div>
     </el-card>
 
@@ -135,6 +141,17 @@ const LEVELS = ['DEBUG', 'INFO', 'WARN', 'ERROR']
 const WEIGHT = { DEBUG: 10, INFO: 20, WARN: 30, ERROR: 40 }
 const MAX_ROWS = 1000
 
+/**
+ * 通道筛选。系统日志页默认只看 SYSTEM，避免业务写操作混进来；
+ * 想追原始日志行时可以切到「全部通道」。
+ */
+const CHANNELS = [
+  { value: 'SYSTEM', label: '系统日志' },
+  { value: 'OPERATION', label: '操作日志' },
+  { value: 'LOGIN', label: '登录日志' },
+  { value: '', label: '全部通道' }
+]
+
 const logs = ref([])
 const loading = ref(false)
 const running = ref(false)
@@ -146,7 +163,7 @@ const streamState = ref('closed')
 const expanded = ref(new Set())
 const consoleRef = ref(null)
 
-const filter = reactive({ level: '', keyword: '', logger: '' })
+const filter = reactive({ channel: 'SYSTEM', level: '', keyword: '', logger: '' })
 const demo = reactive({ level: 'INFO', message: '演示日志：学生 {} 打开了资源 {}' })
 
 let eventSource = null
@@ -172,6 +189,9 @@ const isFiltering = computed(() => !!(filter.level || filter.keyword.trim() || f
  * 对齐点：logger 用包含匹配（支持短名）、关键字含异常堆栈、多关键字同时命中。
  */
 function matches(item) {
+  // 通道是粗筛：系统 / 操作 / 登录，先决定「这是哪一类日志」
+  if (filter.channel && item.channel !== filter.channel) return false
+
   if (filter.level && (WEIGHT[item.level] ?? 0) < WEIGHT[filter.level]) return false
 
   if (filter.logger) {
@@ -210,12 +230,14 @@ async function reload() {
   loading.value = true
   try {
     const res = await queryLogs({
+      channel: filter.channel || undefined,
       level: filter.level || undefined,
       keyword: filter.keyword || undefined,
       logger: filter.logger || undefined,
       limit: 500
     })
-    logs.value = (res.data?.items || []).slice(-MAX_ROWS)
+    // 后端已按条件过滤，本地再过一遍同一套规则，保证与实时流表现一致
+    logs.value = (res.data?.items || []).filter(matches).slice(-MAX_ROWS)
     matchInfo.value = { scanned: res.data?.scanned ?? 0, matched: res.data?.matched ?? 0 }
     if (autoScroll.value) scrollToBottom()
   } finally {
@@ -296,7 +318,7 @@ function filterByLogger(loggerName) {
 
 // 筛选条件一变就自动查询（300ms 防抖），不用再按回车
 watch(
-  () => [filter.level, filter.keyword, filter.logger],
+  () => [filter.channel, filter.level, filter.keyword, filter.logger],
   () => {
     if (reloadTimer) clearTimeout(reloadTimer)
     reloadTimer = setTimeout(reload, 300)
@@ -390,6 +412,10 @@ onBeforeUnmount(() => {
 }
 
 .level-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.channel-count {
   font-variant-numeric: tabular-nums;
 }
 
