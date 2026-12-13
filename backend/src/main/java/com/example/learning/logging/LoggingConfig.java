@@ -5,6 +5,7 @@ import com.example.learning.logging.bridge.LogbackCaptureAppender;
 import com.example.learning.logging.core.LogManager;
 import com.example.learning.logging.core.Logger;
 import com.example.learning.logging.core.LoggerFactory;
+import com.example.learning.logging.web.OperationLogInterceptor;
 import com.example.learning.logging.web.RequestLogInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.ILoggerFactory;
@@ -33,6 +34,9 @@ public class LoggingConfig implements WebMvcConfigurer, InitializingBean, Dispos
     private static final Logger log = LoggerFactory.getLogger(LoggingConfig.class);
 
     private final LoggingProperties properties;
+
+    /** 业务操作日志：把上传、对话、资源生成等写操作记进审计表。 */
+    private final OperationLogInterceptor operationLogInterceptor;
 
     private LogbackCaptureAppender captureAppender;
 
@@ -85,6 +89,11 @@ public class LoggingConfig implements WebMvcConfigurer, InitializingBean, Dispos
         registry.addInterceptor(new RequestLogInterceptor())
                 .addPathPatterns("/api/**")
                 // SSE 是长连接，记录它的「耗时」没有意义，会在流关闭时输出一条几十分钟的假数据
+                .excludePathPatterns("/api/logs/stream");
+
+        // 操作日志只关心「改数据」的请求，登录与权限管理已有各自的审计事件，交给拦截器内部排除
+        registry.addInterceptor(operationLogInterceptor)
+                .addPathPatterns("/api/**")
                 .excludePathPatterns("/api/logs/stream");
     }
 
