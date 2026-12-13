@@ -22,8 +22,19 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BizException.class)
     @ResponseStatus(HttpStatus.OK)
-    public ApiResult<Void> handleBiz(BizException ex) {
-        return ApiResult.error(ex.getCode(), ex.getMessage());
+    public ApiResult<Object> handleBiz(BizException ex) {
+        return ApiResult.error(ex.getCode(), ex.getMessage(), ex.getData());
+    }
+
+    /**
+     * 方法级鉴权失败（@PreAuthorize）。这类异常在 Controller 内部抛出，
+     * 走不到 Spring Security 的 AccessDeniedHandler，必须在这里转成 403，
+     * 否则会被下面的兜底处理成 500。
+     */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiResult<Void> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        return ApiResult.error(403, "没有访问该操作的权限");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

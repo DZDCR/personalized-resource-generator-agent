@@ -54,6 +54,16 @@
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
 
+        <!-- 认证与授权：Spring Security + JWT（登录 / RBAC 模块） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+
         <!-- 数据层 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -99,6 +109,11 @@
         </dependency>
 
         <!-- 工具 -->
+        <!-- 认证模块的验证码 / 验证码发送 / 限流都用本地缓存，不引入额外中间件 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
