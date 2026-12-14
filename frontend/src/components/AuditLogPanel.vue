@@ -156,7 +156,7 @@ const EVENT_LABELS = {
   TELEMETRY_REPORT: '上报学习行为',
   IM_CREATE_DIRECT: '发起私聊',
   IM_CREATE_GROUP: '创建群聊',
-  IM_SEND: '发送群聊消息',
+  IM_SEND: '发送聊天消息',
   IM_READ: '标记会话已读',
   UPLOAD_TOKEN: '申请上传凭证',
   UPLOAD_BATCH: '批量登记上传文件',
