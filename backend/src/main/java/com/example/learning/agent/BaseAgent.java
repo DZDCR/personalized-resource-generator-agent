@@ -70,18 +70,23 @@ public abstract class BaseAgent {
         }
     }
 
-    /** 兼容模型偶尔返回 ```json 代码块或前后缀说明文字的情况。 */
-    private <T> T parseJson(String content, Class<T> type) throws Exception {
+    /**
+     * 兼容模型偶尔返回 ```json 代码块或前后缀说明文字的情况。
+     *
+     * <p>注意：不能用“第一个 ``` 到下一个 ```”来截取 JSON —— Markdown 正文里
+     * 经常自带代码块围栏，那会把合法 JSON 从中间截断，表现为
+     * “Unexpected end-of-input: was expecting closing quote”。这里只在整段输出
+     * 以围栏开头时剥掉首行，再按第一个 { 与最后一个 } 取完整 JSON 对象。
+     */
+    static <T> T parseJson(String content, Class<T> type) throws Exception {
         if (content == null || content.isBlank()) {
             return null;
         }
         String json = content.trim();
-        int fence = json.indexOf("```");
-        if (fence >= 0) {
-            int bodyStart = json.indexOf('\n', fence);
-            int bodyEnd = json.indexOf("```", fence + 3);
-            if (bodyStart >= 0 && bodyEnd > bodyStart) {
-                json = json.substring(bodyStart + 1, bodyEnd).trim();
+        if (json.startsWith("```")) {
+            int firstNewline = json.indexOf('\n');
+            if (firstNewline > 0) {
+                json = json.substring(firstNewline + 1).trim();
             }
         }
         int objectStart = json.indexOf('{');

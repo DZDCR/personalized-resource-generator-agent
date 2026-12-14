@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -58,7 +59,10 @@ public class PathService {
         List<Map<String, Object>> steps = new ArrayList<>();
         int order = 0;
         for (String topic : ordered) {
-            List<Long> resourceIds = resourceIdsFor(studentId, topic);
+            // 每个主题按资源类型各取最新一条（含学生自己生成、尚未发布的资源），
+            // 这样路径节点可以直接链接到六类产物，视频脚本也会出现在链接里。
+            List<ResourceEntity> resources = matchingResources(studentId, topic);
+            List<Long> resourceIds = resources.stream().map(ResourceEntity::getId).toList();
             PathNodeEntity node = new PathNodeEntity();
             node.setPathId(path.getId());
             node.setOrderIndex(order);
@@ -73,6 +77,7 @@ public class PathService {
             step.put("topic", topic);
             step.put("status", node.getStatus().name());
             step.put("resourceIds", resourceIds);
+            step.put("resources", resourceLinks(resources));
             steps.add(step);
             order++;
         }
@@ -99,7 +104,9 @@ public class PathService {
             return Map.of("studentId", studentId, "steps", List.of());
         }
         List<PathNodeEntity> nodes = nodeRepository.findByPathIdOrderByOrderIndexAsc(path.getId());
-        List<Map<String, Object>> steps = nodes.stream().map(this::toStep).toList();
+        List<Map<String, Object>> steps = nodes.stream()
+                .map(node -> toStep(node, path.getStudentId()))
+                .toList();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("studentId", studentId);
         result.put("pathId", path.getId());
@@ -195,7 +202,9 @@ public class PathService {
         }
 
         if (changed > 0) {
-            path.setPlanJson(jsonUtils.write(nodes.stream().map(this::toStep).toList()));
+            path.setPlanJson(jsonUtils.write(nodes.stream()
+                    .map(node -> toStep(node, studentId))
+                    .toList()));
             path.setPlanVersion(path.getPlanVersion() == null ? 2 : path.getPlanVersion() + 1);
             path.setUpdatedAt(Instant.now());
             pathRepository.save(path);
@@ -222,18 +231,79 @@ public class PathService {
                 .orElse(0);
     }
 
-    /** 按主题匹配已发布资源：主题包含关系或知识点命中，最多取 3 个最新资源。 */
+    /** 节点关联资源 id：每个资源类型各取最新一条，包含本人生成的草稿。 */
     private List<Long> resourceIdsFor(Long studentId, String topic) {
+        return matchingResources(studentId, topic).stream().map(ResourceEntity::getId).toList();
+    }
+
+    /**
+     * 按主题/知识点匹配资源，每个类型只保留最新的一条。
+     *
+     * <p>已发布资源对所有人可见；学生自己的 DRAFT / IN_REVIEW / APPROVED 资源也可以
+     * 直接出现在自己的路径里（别人未发布的资源仍不可见），这样刚生成的视频脚本
+     * 等内容不用先走审核就能从路径节点打开。视频脚本类型排在最前，便于直接看到。
+     */
+    private List<ResourceEntity> matchingResources(Long studentId, String topic) {
         String key = normalize(topic);
-        return resourceRepository.findAll().stream()
-                .filter(r -> r.getStudentId() == null || r.getStudentId().equals(studentId))
-                .filter(r -> r.getStatus() == null || "PUBLISHED".equalsIgnoreCase(r.getStatus()))
+        if (key.isEmpty()) {
+            return List.of();
+        }
+        Map<ResourceEntity.ResourceType, ResourceEntity> latestByType =
+                new EnumMap<>(ResourceEntity.ResourceType.class);
+        resourceRepository.findAll().stream()
+                .filter(r -> accessibleTo(r, studentId))
                 .filter(r -> matches(r, key))
-                .sorted(Comparator.comparing(ResourceEntity::getCreatedAt,
-                        Comparator.nullsLast(Comparator.reverseOrder())))
-                .limit(3)
-                .map(ResourceEntity::getId)
+                .sorted(Comparator
+                        .comparing(ResourceEntity::getCreatedAt,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(ResourceEntity::getId,
+                                Comparator.nullsLast(Comparator.reverseOrder())))
+                .forEach(r -> {
+                    if (r.getType() != null) {
+                        latestByType.putIfAbsent(r.getType(), r);
+                    }
+                });
+        return latestByType.values().stream()
+                .sorted(Comparator.comparingInt(r -> typePriority(r.getType())))
                 .toList();
+    }
+
+    private boolean accessibleTo(ResourceEntity resource, Long studentId) {
+        boolean own = resource.getStudentId() != null && resource.getStudentId().equals(studentId);
+        if (resource.getStudentId() != null && !own) {
+            return false;
+        }
+        String status = resource.getStatus();
+        boolean published = status == null || "PUBLISHED".equalsIgnoreCase(status);
+        boolean ownUsable = own && (status == null || !"REJECTED".equalsIgnoreCase(status));
+        return published || ownUsable;
+    }
+
+    private List<Map<String, Object>> resourceLinks(List<ResourceEntity> resources) {
+        return resources.stream().map(resource -> {
+            Map<String, Object> link = new LinkedHashMap<>();
+            link.put("id", resource.getId());
+            link.put("type", resource.getType() == null ? null : resource.getType().name());
+            link.put("topic", resource.getTopic());
+            link.put("difficulty", resource.getDifficulty());
+            link.put("status", resource.getStatus());
+            return link;
+        }).toList();
+    }
+
+    /** 视频脚本优先，其次文档、导图、题库、阅读、代码。 */
+    private int typePriority(ResourceEntity.ResourceType type) {
+        if (type == null) {
+            return 99;
+        }
+        return switch (type) {
+            case VIDEO_SCRIPT -> 0;
+            case DOC -> 1;
+            case MINDMAP -> 2;
+            case QUIZ -> 3;
+            case READING -> 4;
+            case CODE -> 5;
+        };
     }
 
     private boolean matches(ResourceEntity resource, String key) {
@@ -265,13 +335,26 @@ public class PathService {
         return false;
     }
 
-    private Map<String, Object> toStep(PathNodeEntity node) {
+    private Map<String, Object> toStep(PathNodeEntity node, Long studentId) {
+        // 每次读取都按当前资源库重新匹配，路径创建后新生成的资源也能立即出现在节点下。
+        List<ResourceEntity> resources = matchingResources(studentId, node.getTopic());
+        if (resources.isEmpty()) {
+            // 兼容旧数据：新规则匹配不到时退回节点里存的资源 id。
+            List<Long> storedIds = parseIds(node.getResourceIds());
+            if (!storedIds.isEmpty()) {
+                resources = resourceRepository.findAllById(storedIds).stream()
+                        .filter(resource -> accessibleTo(resource, studentId))
+                        .sorted(Comparator.comparingInt(resource -> typePriority(resource.getType())))
+                        .toList();
+            }
+        }
         Map<String, Object> step = new LinkedHashMap<>();
         step.put("id", node.getId());
         step.put("orderIndex", node.getOrderIndex());
         step.put("topic", node.getTopic());
         step.put("status", node.getStatus() == null ? "LOCKED" : node.getStatus().name());
-        step.put("resourceIds", parseIds(node.getResourceIds()));
+        step.put("resourceIds", resources.stream().map(ResourceEntity::getId).toList());
+        step.put("resources", resourceLinks(resources));
         return step;
     }
 

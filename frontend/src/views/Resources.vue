@@ -192,6 +192,15 @@
               <span>创建时间：{{ formatTime(item.createdAt) }}</span>
               <span>相关度：{{ item.score }}</span>
               <el-button size="small" text type="primary" @click="openResource(item)">打开资源</el-button>
+              <el-link
+                v-if="item.type === 'VIDEO_SCRIPT'"
+                type="primary"
+                :href="videoSearchUrl(item.topic)"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                去视频网站看相关视频
+              </el-link>
             </div>
           </li>
         </ul>
@@ -214,6 +223,19 @@
           </el-tag>
           <span class="detail-meta">创建于 {{ formatTime(detail.createdAt) }}</span>
         </div>
+        <div v-if="detail.type === 'VIDEO_SCRIPT' && videoSiteLinks.length" class="video-site-links">
+          <span class="video-site-label">去视频网站看相关讲解：</span>
+          <a
+            v-for="site in videoSiteLinks"
+            :key="site.name"
+            :href="site.url"
+            class="video-site-link"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ site.name }}
+          </a>
+        </div>
         <!-- 按资源类型渲染：题库用 QuizCard、导图用 MindmapViewer、代码用 CodeBlock -->
         <template v-if="detail.type === 'QUIZ'">
           <div v-if="quizItems.length" class="quiz-list">
@@ -225,7 +247,7 @@
               @submit="(payload) => handleQuizAnswer(index, payload)"
             />
           </div>
-          <p v-else class="detail-text">该题库没有题目数据。</p>
+          <p v-else class="detail-text">{{ detailText }}</p>
           <div v-if="quizResult" class="quiz-result">
             <strong>判分结果：{{ quizResult.score }} 分（{{ quizResult.correctCount }}/{{ quizResult.total }}）</strong>
             <p>{{ quizResult.message }}</p>
@@ -239,7 +261,10 @@
             </ul>
           </div>
         </template>
-        <MindmapViewer v-else-if="detail.type === 'MINDMAP'" :jsonTree="mindmapTree" />
+        <template v-else-if="detail.type === 'MINDMAP'">
+          <MindmapViewer v-if="mindmapTree" :jsonTree="mindmapTree" />
+          <p v-else class="detail-text">{{ detailText }}</p>
+        </template>
         <template v-else-if="detail.type === 'CODE'">
           <div v-if="codeCases.length" class="code-list">
             <div v-for="(item, index) in codeCases" :key="index" class="code-case">
@@ -249,7 +274,26 @@
               <p v-if="item.variation" class="code-meta">变式：{{ item.variation }}</p>
             </div>
           </div>
-          <p v-else class="detail-text">该代码资源没有案例内容。</p>
+          <p v-else class="detail-text">{{ detailText }}</p>
+        </template>
+        <template v-else-if="detail.type === 'VIDEO_SCRIPT'">
+          <div v-if="videoSegments.length" class="video-script-list">
+            <div v-for="(segment, index) in videoSegments" :key="index" class="video-segment">
+              <div class="video-segment-head">
+                <span class="video-segment-no">镜头 {{ segment.segmentNo ?? index + 1 }}</span>
+                <span class="video-segment-title">{{ segment.title || '未命名片段' }}</span>
+                <span v-if="segment.durationSec" class="video-segment-duration">
+                  {{ segment.durationSec }} 秒
+                </span>
+              </div>
+              <p v-if="segment.sceneType" class="video-segment-meta">场景：{{ segment.sceneType }}</p>
+              <p v-if="segment.narration" class="detail-text">旁白：{{ segment.narration }}</p>
+              <p v-if="segment.visualSuggestion" class="video-segment-meta">
+                画面：{{ segment.visualSuggestion }}
+              </p>
+            </div>
+          </div>
+          <p v-else class="detail-text">{{ detailText }}</p>
         </template>
         <p v-else class="detail-text">{{ detailText }}</p>
         <p class="detail-hint">
@@ -330,7 +374,19 @@ const detailText = computed(() => {
   const parsed = detailParsed.value
   if (parsed == null) return '该资源没有正文内容。'
   if (typeof parsed === 'string') return parsed
-  return parsed.text || parsed.markdown || JSON.stringify(parsed, null, 2)
+  if (typeof parsed !== 'object') return String(parsed)
+  // 六类资源的结构化字段：
+  // DOC -> markdown / title，READING -> markdownContent / title，
+  // 旧版演示数据或降级产物 -> text，其它兼容字段 -> content / summary / description。
+  return (
+    parsed.markdown ||
+    parsed.markdownContent ||
+    parsed.text ||
+    parsed.content ||
+    parsed.summary ||
+    parsed.description ||
+    JSON.stringify(parsed, null, 2)
+  )
 })
 
 const quizItems = computed(() => {
@@ -344,13 +400,59 @@ const mindmapTree = computed(() => {
   const parsed = detailParsed.value
   if (!parsed) return ''
   if (typeof parsed === 'string') return parsed
-  return typeof parsed.jsonTree === 'string' ? parsed.jsonTree : JSON.stringify(parsed)
+  if (typeof parsed !== 'object') return ''
+  if (parsed.jsonTree != null) return parsed.jsonTree
+  if (parsed.root != null) return parsed.root
+  if (Array.isArray(parsed)) return parsed
+  // 只有 text 摘要的旧数据不强行渲染成“节点”，交给 detailText 兜底展示。
+  const looksLikeTree = parsed.children || parsed.content || parsed.title || parsed.name || parsed.label || parsed.topic
+  return looksLikeTree ? parsed : ''
 })
 
 const codeCases = computed(() => {
   const parsed = detailParsed.value
   if (!parsed || typeof parsed !== 'object') return []
   return Array.isArray(parsed.cases) ? parsed.cases : []
+})
+
+const videoSegments = computed(() => {
+  const parsed = detailParsed.value
+  if (!parsed || typeof parsed !== 'object') return []
+  return Array.isArray(parsed.segments) ? parsed.segments : []
+})
+
+const VIDEO_SITES = [
+  {
+    name: '哔哩哔哩',
+    buildUrl: (query) => `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`
+  },
+  {
+    name: 'YouTube',
+    buildUrl: (query) => `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`
+  },
+  {
+    name: '中国大学MOOC',
+    buildUrl: (query) => `https://www.icourse163.org/search.htm?search=${encodeURIComponent(query)}#/`
+  },
+  {
+    name: '腾讯视频',
+    buildUrl: (query) => `https://v.qq.com/x/search/?q=${encodeURIComponent(query)}`
+  }
+]
+
+function videoQuery(topic) {
+  return `${String(topic || '').trim()} 教程`.trim()
+}
+
+function videoSearchUrl(topic) {
+  return VIDEO_SITES[0].buildUrl(videoQuery(topic))
+}
+
+const videoSiteLinks = computed(() => {
+  const topic = detail.value?.topic
+  if (!topic) return []
+  const query = videoQuery(topic)
+  return VIDEO_SITES.map((site) => ({ name: site.name, url: site.buildUrl(query) }))
 })
 
 const quizAnswers = ref({})
@@ -756,10 +858,15 @@ watch(
   }
 )
 
-onMounted(() => {
-  // 首次进入：从 URL 还原筛选、页码与游标，刷新/分享链接后状态不丢
+onMounted(async () => {
+  // 从推荐页跳转过来时带 open=<资源id>：先按 URL 还原检索状态，再直接打开该资源详情。
+  // 先记下 id，因为 loadPage 会把筛选状态写回 URL，open 参数随后会被清理。
+  const requestedOpenId = Number(route.query.open)
   applyQuery(route.query)
-  loadPage(cursorStack.value[pageIndex.value])
+  await loadPage(cursorStack.value[pageIndex.value])
+  if (Number.isFinite(requestedOpenId) && requestedOpenId > 0) {
+    await openResource({ id: requestedOpenId })
+  }
 })
 
 onBeforeUnmount(() => {
@@ -1059,6 +1166,85 @@ onBeforeUnmount(() => {
 
 .code-meta {
   font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: pre-wrap;
+}
+
+.video-site-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.video-site-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.video-site-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  text-decoration: none;
+}
+
+.video-site-link:hover {
+  filter: brightness(0.96);
+}
+
+.video-script-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.video-segment {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+}
+
+.video-segment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.video-segment-no {
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary);
+}
+
+.video-segment-title {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.video-segment-duration {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.video-segment-meta {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: 1.7;
   color: var(--color-text-muted);
   white-space: pre-wrap;
 }

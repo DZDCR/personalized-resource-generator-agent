@@ -67,7 +67,6 @@
               {{ auth.roleNameByCode[code] || code }}
             </el-tag>
           </div>
-          <el-button text class="switch-btn" @click="openRoleDialog">切换角色</el-button>
           <el-dropdown trigger="click" @command="onUserCommand">
             <span class="user-chip">
               <span class="avatar">{{ avatarText }}</span>
@@ -87,22 +86,6 @@
         <router-view />
       </el-main>
     </el-container>
-
-    <el-dialog v-model="roleDialog" title="切换本次会话激活角色" width="520px">
-      <p class="dialog-tip">
-        角色继承会自动生效；若角色间存在动态职责分离（DSD）约束，同一次会话只能激活其中一个。
-      </p>
-      <el-checkbox-group v-model="selectedRoles" class="role-options">
-        <el-checkbox v-for="role in auth.assignedRoles" :key="role.code" :value="role.code" border>
-          {{ role.name }}
-          <span class="role-code">{{ role.code }}</span>
-        </el-checkbox>
-      </el-checkbox-group>
-      <template #footer>
-        <el-button @click="roleDialog = false">取消</el-button>
-        <el-button type="primary" :loading="switching" @click="applyRoles">应用并重新签发令牌</el-button>
-      </template>
-    </el-dialog>
 
     <el-dialog v-model="passwordDialog" title="修改密码" width="460px">
       <el-form :model="passwordForm" label-width="90px">
@@ -140,37 +123,9 @@ const title = computed(() => route.meta.title || '对话学习')
 const activeMenu = computed(() => (route.path.startsWith('/admin') ? route.path : route.path))
 const avatarText = computed(() => (auth.displayName || 'U').slice(0, 1).toUpperCase())
 
-const roleDialog = ref(false)
-const selectedRoles = ref([])
-const switching = ref(false)
-
 const passwordDialog = ref(false)
 const changingPassword = ref(false)
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
-
-function openRoleDialog() {
-  selectedRoles.value = [...auth.activeRoles]
-  roleDialog.value = true
-}
-
-async function applyRoles() {
-  if (!selectedRoles.value.length) {
-    ElMessage.warning('请至少选择一个角色')
-    return
-  }
-  switching.value = true
-  try {
-    await auth.switchActiveRoles(selectedRoles.value)
-    roleDialog.value = false
-    ElMessage.success('已重新签发会话凭证')
-  } catch (error) {
-    if (error.code === 40901) {
-      ElMessage.warning(error.message || '角色组合违反动态职责分离约束')
-    }
-  } finally {
-    switching.value = false
-  }
-}
 
 async function onUserCommand(command) {
   if (command === 'password') {
@@ -336,10 +291,6 @@ async function submitPassword() {
   background: #eff6ff;
 }
 
-.switch-btn {
-  color: #475569;
-}
-
 .user-chip {
   display: inline-flex;
   align-items: center;
@@ -372,28 +323,4 @@ async function submitPassword() {
   overflow: auto;
 }
 
-.dialog-tip {
-  color: #64748b;
-  font-size: 13px;
-  line-height: 1.7;
-  margin-bottom: 14px;
-}
-
-.role-options {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-}
-
-.role-options :deep(.el-checkbox) {
-  margin-right: 0;
-  width: 100%;
-}
-
-.role-code {
-  color: #94a3b8;
-  font-size: 11px;
-  margin-left: 8px;
-}
 </style>

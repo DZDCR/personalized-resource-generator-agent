@@ -3,7 +3,7 @@
     <header class="page-header">
       <div>
         <h1 class="page-title">班级聊天</h1>
-        <p class="page-subtitle">课程群与私聊，WebSocket 多端实时同步；可切换演示身份模拟多名学生。</p>
+        <p class="page-subtitle">课程群与私聊，WebSocket 多端实时同步；聊天身份跟随当前登录账号。</p>
       </div>
     </header>
 
@@ -18,25 +18,15 @@
       </div>
 
       <div class="identity">
-        <el-select
-          v-model="im.studentId"
-          size="small"
-          style="flex: 1"
-          aria-label="切换演示身份"
-          @change="im.switchStudent"
-        >
-          <el-option
-            v-for="user in im.users"
-            :key="user.id"
-            :label="`${user.name}（${user.studentNo}）`"
-            :value="user.id"
-          />
-        </el-select>
+        <div class="bound-identity" title="当前登录账号唯一绑定的聊天身份；切换账号请先退出登录">
+          <span class="bound-name">{{ im.currentUser?.name || auth.displayName }}</span>
+          <span class="bound-no">#{{ im.studentId || '-' }}</span>
+        </div>
         <el-button size="small" @click="openGroupDialog">建群</el-button>
       </div>
 
       <div class="sidebar-actions">
-        <span class="sidebar-hint">切换身份可模拟多名学生</span>
+        <span class="sidebar-hint">当前登录账号已绑定此聊天身份</span>
         <el-dropdown trigger="click" @command="startDirect">
           <el-button text size="small">发起私聊</el-button>
           <template #dropdown>
@@ -165,7 +155,7 @@
           />
           <div class="composer-actions">
             <span class="composer-hint">
-              {{ im.connected ? '消息实时送达；切换身份可验证多端' : '当前离线，消息会进入待发送队列' }}
+              {{ im.connected ? '消息实时送达' : '当前离线，消息会进入待发送队列' }}
             </span>
             <el-button type="primary" :disabled="!im.draft.trim()" @click="handleSend">
               发送
@@ -209,11 +199,11 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useRoute } from 'vue-router'
+import { useAuthStore } from '../stores/authStore'
 import { useImStore } from '../stores/imStore'
 
+const auth = useAuthStore()
 const im = useImStore()
-const route = useRoute()
 const messageListRef = ref(null)
 const groupDialog = ref(false)
 const groupTitle = ref('')
@@ -233,13 +223,8 @@ const memberLabel = computed(() => {
 })
 
 onMounted(async () => {
-  // 初始化：拉取演示用户、建立 WebSocket、加载会话列表与首个会话的历史消息。
+  // 初始化：拉取聊天账号、按当前登录账号建立 WebSocket、加载会话列表与首个会话的历史消息。
   await im.init()
-  // 支持 /im?student=2 直接指定演示身份，便于开多个标签页验证多端实时同步。
-  const requested = Number(route.query.student)
-  if (Number.isFinite(requested) && requested > 0 && requested !== im.studentId) {
-    await im.switchStudent(requested)
-  }
   await nextTick()
   scrollToBottom()
 })
@@ -424,6 +409,32 @@ async function startDirect(peerId) {
   display: flex;
   gap: 8px;
   padding: 8px 16px 8px;
+}
+
+.bound-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--chat-border);
+  border-radius: 8px;
+  background: var(--chat-surface);
+  color: var(--chat-text);
+  font-size: var(--text-xs);
+}
+
+.bound-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-bold);
+}
+
+.bound-no {
+  flex: none;
+  color: var(--color-text-muted);
 }
 
 .sidebar-actions {

@@ -29,6 +29,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     private final TaskProgressBroadcaster broadcaster;
     private final ImWebSocketHandler imWebSocketHandler;
+    private final ImHandshakeInterceptor imHandshakeInterceptor;
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
@@ -49,30 +50,10 @@ public class WebSocketConfig implements WebSocketConfigurer {
                 })
                 .setAllowedOrigins("*");
 
-        // 实时聊天端点：ws://host/ws/im?studentId=1
-        // 握手时把 studentId 放进 session attributes，后续 Handler 直接读取，避免每条消息重复传参。
+        // 实时聊天端点：ws://host/ws/im?token=<accessToken>
+        // 握手拦截器验签 JWT 并解析账号绑定的聊天身份，后续 Handler 直接读取 session attributes。
         registry.addHandler(imWebSocketHandler, "/ws/im")
-                .addInterceptors(new HandshakeInterceptor() {
-                    @Override
-                    public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
-                            WebSocketHandler wsHandler, Map<String, Object> attributes) {
-                        UriComponentsBuilder builder = UriComponentsBuilder.fromUri(request.getURI());
-                        String studentId = builder.build().getQueryParams().getFirst("studentId");
-                        if (studentId != null) {
-                            try {
-                                attributes.put("studentId", Long.parseLong(studentId));
-                            } catch (NumberFormatException e) {
-                                log.warn("invalid studentId in ws handshake: {}", studentId);
-                            }
-                        }
-                        return true;
-                    }
-
-                    @Override
-                    public void afterHandshake(ServerHttpRequest request, ServerHttpResponse response,
-                            WebSocketHandler wsHandler, Exception exception) {
-                    }
-                })
+                .addInterceptors(imHandshakeInterceptor)
                 .setAllowedOrigins("*");
     }
 

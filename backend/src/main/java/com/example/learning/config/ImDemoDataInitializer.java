@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
@@ -21,20 +22,24 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 课程项目演示数据：用户A / 用户B / 用户C + 示例群聊。
- * <p>没有登录体系时，前端通过 /api/im/demo/users 切换身份联调。
- * 生产环境可设置 app.im.seed-demo=false 关闭。
+ * 课程项目演示数据：示例群聊。
+ *
+ * <p>聊天账号统一来自 RBAC 账号绑定的 {@code students.id}（见
+ * {@code ChatAccountInitializer}），这里不再按“用户A/B/C”覆盖已有账号的姓名。
+ * 示例群聊会把当前所有已绑定的聊天账号纳入成员列表，使不同登录账号进入 /im
+ * 都能直接看到并参与班级聊天。生产环境可设置 app.im.seed-demo=false 关闭。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@Order(20)
 @ConditionalOnProperty(prefix = "app.im", name = "seed-demo", havingValue = "true", matchIfMissing = true)
 public class ImDemoDataInitializer implements ApplicationRunner {
 
     private static final String GROUP_TITLE = "示例群聊";
     private static final String LEGACY_GROUP_TITLE = "软件工程课程群";
-    private static final String[] DEMO_NAMES = {"用户A", "用户B", "用户C"};
-    private static final String[] DEMO_NUMBERS = {"demo-001", "demo-002", "demo-003"};
+    private static final String[] FALLBACK_NAMES = {"用户A", "用户B", "用户C"};
+    private static final String[] FALLBACK_NUMBERS = {"demo-001", "demo-002", "demo-003"};
 
     private final StudentRepository studentRepository;
     private final ChatConversationRepository conversationRepository;
@@ -47,33 +52,27 @@ public class ImDemoDataInitializer implements ApplicationRunner {
         while (students.size() < 3) {
             int index = students.size();
             StudentEntity student = new StudentEntity();
-            student.setStudentNo(uniqueStudentNo(DEMO_NUMBERS[index]));
-            student.setName(DEMO_NAMES[index]);
+            student.setStudentNo(uniqueStudentNo(FALLBACK_NUMBERS[index]));
+            student.setName(FALLBACK_NAMES[index]);
             student.setMajor("软件工程");
             student.setGrade("2026");
             students.add(studentRepository.save(student));
         }
 
-        // 同步演示身份名称；同时把历史成员快照和消息发送者快照改名。
-        for (int i = 0; i < 3; i++) {
-            StudentEntity student = students.get(i);
-            String name = DEMO_NAMES[i];
-            student.setName(name);
-            if (student.getStudentNo() == null || student.getStudentNo().isBlank()) {
-                student.setStudentNo(uniqueStudentNo(DEMO_NUMBERS[i]));
-            }
-            student = studentRepository.save(student);
-            students.set(i, student);
-
+        // RBAC 账号显示名可能来自登录账号；同步到成员与消息快照，避免聊天里仍显示旧演示名。
+        for (StudentEntity student : students) {
+            String name = displayName(student);
             for (ChatMemberEntity member : memberRepository.findByUserId(student.getId())) {
-                member.setDisplayName(name);
-                memberRepository.save(member);
+                if (!name.equals(member.getDisplayName())) {
+                    member.setDisplayName(name);
+                    memberRepository.save(member);
+                }
             }
             imService.updateMessageSenderName(student.getId(), name);
         }
 
         StudentEntity owner = students.get(0);
-        List<Long> memberIds = students.stream().limit(3).map(StudentEntity::getId).toList();
+        List<Long> memberIds = students.stream().map(StudentEntity::getId).toList();
 
         ChatConversationEntity demoGroup = conversationRepository.findAll().stream()
                 .filter(c -> "GROUP".equals(c.getType()))
@@ -87,7 +86,7 @@ public class ImDemoDataInitializer implements ApplicationRunner {
             demoGroup = conversationRepository.findById(group.id()).orElseThrow();
             needWelcome = true;
         } else if (LEGACY_GROUP_TITLE.equals(demoGroup.getTitle())) {
-            // 从旧演示数据升级：改名并清空旧群历史，避免仍显示“陈老师/软件工程课程群”。
+            // 从旧演示数据升级：改名并清空旧群历史，避免仍显示“软件工程课程群”。
             demoGroup.setTitle(GROUP_TITLE);
             conversationRepository.save(demoGroup);
             imService.resetConversationForDemo(demoGroup.getId());
@@ -96,16 +95,40 @@ public class ImDemoDataInitializer implements ApplicationRunner {
             needWelcome = true;
         }
 
+        // 让每个 RBAC 账号绑定的聊天身份都能在示例群聊里发言。
+        ensureMembers(demoGroup.getId(), students);
+
         if (needWelcome) {
             imService.sendMessage(
                     demoGroup.getId(),
                     owner.getId(),
                     "welcome-" + UUID.randomUUID(),
-                    "这是示例群聊，用户A、用户B、用户C 可以在这里实时聊天。"
+                    "这是示例群聊，登录不同账号即可用各自的聊天身份在这里实时交流。"
             );
         }
         log.info("im demo data ready: group={} title={} members={}",
                 demoGroup.getId(), demoGroup.getTitle(), memberIds);
+    }
+
+    private void ensureMembers(Long conversationId, List<StudentEntity> students) {
+        for (StudentEntity student : students) {
+            if (memberRepository.existsByConversationIdAndUserId(conversationId, student.getId())) {
+                continue;
+            }
+            ChatMemberEntity member = new ChatMemberEntity();
+            member.setConversationId(conversationId);
+            member.setUserId(student.getId());
+            member.setDisplayName(displayName(student));
+            member.setRole("MEMBER");
+            member.setLastReadSeq(0L);
+            memberRepository.save(member);
+        }
+    }
+
+    private String displayName(StudentEntity student) {
+        return student.getName() == null || student.getName().isBlank()
+                ? "学生" + student.getId()
+                : student.getName();
     }
 
     private String uniqueStudentNo(String base) {

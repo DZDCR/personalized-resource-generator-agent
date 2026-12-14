@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +33,11 @@ import java.util.Set;
  *
  * <p>打分是「主题为主、其余佐证」的加权和（权重写死在常量里，便于解释）：
  * 主题 0.45 + 知识点 0.20 + 难度 0.15 + 类型 0.12 + 新鲜度 0.08。
- * 没有命中任何兴趣信号的资源直接不召回 —— 宁可少推，也不拿随机结果填满列表。
+ * 主题和知识点是主信号：只有难度/类型相似、但没有命中任何主题或知识点的资源不召回，
+ * 避免「只因为都是入门难度」就把无关主题混进推荐列表。
+ *
+ * <p>实时兴趣窗口为空时，先尝试用画像里的近期主题/薄弱点召回；
+ * 两者都没有时进入冷启动：按当前画像难度档位挑选已验证的基础资源，并明确标注为冷启动。
  *
  * <p>结果同时写两处：Redis {@code rec:user:{id}}（读路径）与
  * {@code recommendation_result}（排查用，能回答「为什么推了这条」）。
@@ -116,25 +121,46 @@ public class RecommendationService {
         long now = System.currentTimeMillis();
         boolean kafkaAvailable = kafkaProbe.isAvailable();
 
-        List<InterestItem> interests = interestWindowService.snapshot(studentId);
-        if (interests.isEmpty()) {
-            return new RecommendationResponse(studentId, now, true, kafkaAvailable, "empty",
-                    "还没有学习行为事件，暂时无法生成推荐：先到「学习资源」打开/完成一个资源，或向智能辅导提一个问题。",
-                    List.of(), List.of());
+        List<InterestItem> interests = new ArrayList<>(interestWindowService.snapshot(studentId));
+        boolean profileFallback = false;
+        if (!hasPrimaryInterest(interests)) {
+            List<InterestItem> fromProfile = profileInterests(studentId);
+            if (!fromProfile.isEmpty()) {
+                mergeInterests(interests, fromProfile);
+                profileFallback = true;
+            }
         }
 
-        Map<String, Double> topicAffinity = affinity(interests, InterestWindowService.KIND_TOPIC);
-        Map<String, Double> knowledgeAffinity = affinity(interests, InterestWindowService.KIND_KNOWLEDGE);
-        Map<String, Double> difficultyAffinity = affinity(interests, InterestWindowService.KIND_DIFFICULTY);
-        Map<String, Double> typeAffinity = affinity(interests, InterestWindowService.KIND_TYPE);
-
+        boolean hasPrimarySignal = hasPrimaryInterest(interests);
         String targetDifficulty = profileService.getDifficultyLevel(studentId);
+        List<ResourceEntity> candidates = candidateResources(studentId);
+
         List<Scored> scored = new ArrayList<>();
-        for (ResourceEntity resource : candidateResources(studentId)) {
-            Scored item = score(resource, topicAffinity, knowledgeAffinity, difficultyAffinity,
-                    typeAffinity, targetDifficulty);
-            if (item != null) {
-                scored.add(item);
+        boolean coldStart = !hasPrimarySignal;
+        if (hasPrimarySignal) {
+            Map<String, Double> topicAffinity = affinity(interests, InterestWindowService.KIND_TOPIC);
+            Map<String, Double> knowledgeAffinity = affinity(interests, InterestWindowService.KIND_KNOWLEDGE);
+            Map<String, Double> difficultyAffinity = affinity(interests, InterestWindowService.KIND_DIFFICULTY);
+            Map<String, Double> typeAffinity = affinity(interests, InterestWindowService.KIND_TYPE);
+            for (ResourceEntity resource : candidates) {
+                Scored item = score(resource, topicAffinity, knowledgeAffinity, difficultyAffinity,
+                        typeAffinity, targetDifficulty);
+                if (item != null) {
+                    scored.add(item);
+                }
+            }
+            // 画像中的薄弱点/近期主题若一个都匹配不到资源，退回到按难度档位的基础推荐，
+            // 避免新画像用户永远只能看到空列表。
+            if (profileFallback && scored.isEmpty()) {
+                coldStart = true;
+            }
+        }
+        if (coldStart) {
+            for (ResourceEntity resource : candidates) {
+                Scored item = coldStartScore(resource, targetDifficulty);
+                if (item != null) {
+                    scored.add(item);
+                }
             }
         }
         scored.sort(Comparator.comparingDouble(Scored::score).reversed());
@@ -149,19 +175,39 @@ public class RecommendationService {
                         s.resource().getCreatedAt()))
                 .toList();
 
+        String source;
+        if (items.isEmpty()) {
+            source = "empty";
+        } else if (coldStart) {
+            source = "cold_start";
+        } else if (profileFallback) {
+            source = "profile_fallback";
+        } else {
+            source = "recompute";
+        }
+
         boolean degraded = items.isEmpty() || !kafkaAvailable;
         String message;
         if (items.isEmpty()) {
-            message = "兴趣窗口已有记录，但当前资源库里没有匹配的内容（尝试先在学习资源页生成一套资源）。";
+            if (!hasPrimarySignal) {
+                message = "还没有学习行为事件，资源库里也暂时没有可推荐的基础资源；请先在「学习资源」页生成或发布一些资源。";
+            } else {
+                message = "兴趣窗口已有记录，但当前资源库里没有匹配的内容（尝试先在学习资源页生成一套资源）。";
+            }
         } else if (!kafkaAvailable) {
             message = "Kafka 当前不可用：" + (kafkaProbe.lastError() == null ? "无法连接 broker" : kafkaProbe.lastError())
                     + "。下面是按已记录的行为算出的结果，新行为不会立刻改变推荐。";
+        } else if (coldStart) {
+            message = "还没有足够的学习行为，先按当前难度档位 " + targetDifficulty
+                    + " 推荐基础资源；打开或完成一次学习后推荐会更精准。";
+        } else if (profileFallback) {
+            message = "实时兴趣窗口暂无有效主题，已根据画像中的近期主题/薄弱点召回；开始学习后会实时更新。";
         } else {
             message = "已按最近 " + (int) properties.getHalfLifeHours() + " 小时半衰期的兴趣窗口实时计算。";
         }
 
         RecommendationResponse response = new RecommendationResponse(
-                studentId, now, degraded, kafkaAvailable, "recompute", message,
+                studentId, now, degraded, kafkaAvailable, source, message,
                 toView(interests), items);
 
         persist(studentId, top, trigger);
@@ -170,17 +216,21 @@ public class RecommendationService {
     }
 
     /**
-     * 候选集：只看已发布资源；按「主题 + 类型」去重只留最新一条；
-     * 再剔除 7 天内已完成或标记「不感兴趣」的资源。
+     * 候选集：公共资源与本人资源可参与；已发布资源对所有人可见，
+     * 学生自己刚生成、尚未走完审核链路的资源也允许推荐给自己（别人的草稿仍不可见）；
+     * 按「主题 + 类型」去重只留最新一条；再剔除 7 天内已完成或标记「不感兴趣」的资源。
      */
     private List<ResourceEntity> candidateResources(Long studentId) {
         Map<String, ResourceEntity> latest = new HashMap<>();
         for (ResourceEntity resource : resourceRepository.findAll()) {
-            if (resource.getStudentId() != null && !resource.getStudentId().equals(studentId)) {
+            boolean own = resource.getStudentId() != null && resource.getStudentId().equals(studentId);
+            if (resource.getStudentId() != null && !own) {
                 continue;
             }
             String status = resource.getStatus();
-            if (status != null && !"PUBLISHED".equalsIgnoreCase(status)) {
+            boolean published = status == null || "PUBLISHED".equalsIgnoreCase(status);
+            boolean ownUsable = own && (status == null || !"REJECTED".equalsIgnoreCase(status));
+            if (!published && !ownUsable) {
                 continue;
             }
             String key = normalize(resource.getTopic()) + "|"
@@ -201,6 +251,94 @@ public class RecommendationService {
             candidates.add(resource);
         }
         return candidates;
+    }
+
+    /** 是否已有主题/知识点这类主信号；只有难度/类型不算主信号。 */
+    private boolean hasPrimaryInterest(List<InterestItem> interests) {
+        return interests.stream().anyMatch(item ->
+                InterestWindowService.KIND_TOPIC.equals(item.kind())
+                        || InterestWindowService.KIND_KNOWLEDGE.equals(item.kind()));
+    }
+
+    /**
+     * 画像兜底信号：当实时兴趣窗口没有主题/知识点时，用画像里已经积累的
+     * 近期主题、薄弱知识点与薄弱章节召回。它们来自真实学习记录，不是模型编造。
+     */
+    private List<InterestItem> profileInterests(Long studentId) {
+        Map<String, InterestItem> merged = new LinkedHashMap<>();
+        try {
+            String profileJson = profileService.getProfileJson(studentId);
+            if (profileJson == null || profileJson.isBlank() || "{}".equals(profileJson.trim())) {
+                return List.of();
+            }
+            JsonNode root = jsonUtils.read(profileJson, JsonNode.class);
+            addProfileNames(merged, root.path("behaviors").path("recent_topics"),
+                    InterestWindowService.KIND_TOPIC, 1.0);
+            JsonNode knowledge = root.path("dimensions").path("knowledge_base");
+            addProfileNames(merged, knowledge.path("weak_points"), InterestWindowService.KIND_KNOWLEDGE, 1.0);
+            addProfileNames(merged, knowledge.path("weak_chapters"), InterestWindowService.KIND_KNOWLEDGE, 0.8);
+        } catch (Exception e) {
+            log.debug("读取画像推荐信号失败 student={}: {}", studentId, e.getMessage());
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    private void addProfileNames(Map<String, InterestItem> target, JsonNode node, String kind, double score) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return;
+        }
+        if (node.isArray()) {
+            node.forEach(item -> addProfileName(target, item, kind, score));
+        } else {
+            addProfileName(target, node, kind, score);
+        }
+    }
+
+    private void addProfileName(Map<String, InterestItem> target, JsonNode node, String kind, double score) {
+        if (node == null || !node.isTextual()) {
+            return;
+        }
+        String name = node.asText().trim();
+        if (name.isEmpty()) {
+            return;
+        }
+        target.putIfAbsent(kind + ":" + normalize(name), new InterestItem(kind, name, score));
+    }
+
+    private void mergeInterests(List<InterestItem> target, List<InterestItem> extra) {
+        Set<String> existing = new LinkedHashSet<>();
+        for (InterestItem item : target) {
+            existing.add(item.kind() + ":" + normalize(item.name()));
+        }
+        for (InterestItem item : extra) {
+            String key = item.kind() + ":" + normalize(item.name());
+            if (existing.add(key)) {
+                target.add(item);
+            }
+        }
+    }
+
+    /** 冷启动：没有主题信号时，仅按画像难度档位与新鲜度挑选基础资源。 */
+    private Scored coldStartScore(ResourceEntity resource, String targetDifficulty) {
+        int resourceLevel = difficultyLevel(resource.getDifficulty());
+        int targetLevel = difficultyLevel(targetDifficulty);
+        double base;
+        String reason;
+        if (resourceLevel != 0 && targetLevel != 0) {
+            int gap = Math.abs(resourceLevel - targetLevel);
+            if (gap > 1) {
+                return null;
+            }
+            base = gap == 0 ? 0.75 : 0.45;
+            reason = gap == 0
+                    ? "冷启动：难度 " + resource.getDifficulty() + " 贴近当前档位 " + targetDifficulty
+                    : "冷启动：难度 " + resource.getDifficulty() + " 与当前档位 " + targetDifficulty + " 相邻";
+        } else {
+            base = 0.2;
+            reason = "冷启动：按最近更新召回";
+        }
+        double score = base + freshness(resource.getCreatedAt()) * FRESHNESS_WEIGHT;
+        return new Scored(resource, score, reason);
     }
 
     private boolean isNewer(ResourceEntity candidate, ResourceEntity existing) {
@@ -323,6 +461,11 @@ public class RecommendationService {
         }
         if (knowledgeMatch > 0) {
             signals.add("知识点匹配");
+        }
+
+        // 主题或知识点必须至少命中一个；仅凭难度/类型相似不算个性化命中。
+        if (topicMatch <= 0 && knowledgeMatch <= 0) {
+            return null;
         }
 
         double difficultyMatch = difficultyAffinity.getOrDefault(normalize(resource.getDifficulty()), 0.0);

@@ -55,9 +55,15 @@ export const usePathStore = defineStore('path', () => {
   async function completeNode(step) {
     if (!step?.id || !studentId.value) return
     const res = await completePathNode(step.id, studentId.value)
-    steps.value = steps.value.map((item) =>
-      item.id === step.id ? { ...item, status: res.data.status } : item
-    )
+    // 后端会解锁当前最早的 LOCKED 节点；前端同步该状态，避免必须刷新页面才能看到下一节点。
+    const nextLocked = steps.value
+      .filter((item) => item.status === 'LOCKED' && item.id !== step.id)
+      .sort((a, b) => (a.orderIndex ?? Number.MAX_SAFE_INTEGER) - (b.orderIndex ?? Number.MAX_SAFE_INTEGER))[0]
+    steps.value = steps.value.map((item) => {
+      if (item.id === step.id) return { ...item, status: res.data.status }
+      if (nextLocked && item.id === nextLocked.id) return { ...item, status: 'AVAILABLE' }
+      return item
+    })
     recordLearningEvent(studentId.value, 'path_node_done', {
       nodeId: step.id,
       topic: step.topic

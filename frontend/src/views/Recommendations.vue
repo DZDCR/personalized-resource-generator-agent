@@ -24,6 +24,22 @@
       :description="data.message"
     />
     <el-alert
+      v-else-if="data && data.source === 'cold_start'"
+      type="info"
+      show-icon
+      :closable="false"
+      title="冷启动推荐"
+      :description="data.message"
+    />
+    <el-alert
+      v-else-if="data && data.source === 'profile_fallback'"
+      type="info"
+      show-icon
+      :closable="false"
+      title="已结合画像补充推荐"
+      :description="data.message"
+    />
+    <el-alert
       v-else-if="data && data.message"
       type="success"
       show-icon
@@ -129,7 +145,13 @@ const TYPE_LABELS = {
   CODE: '代码案例'
 }
 const DIFFICULTY_LABELS = { easy: '入门', medium: '进阶', hard: '挑战' }
-const SOURCE_LABELS = { cache: 'Redis 缓存', recompute: '实时重算', empty: '无数据' }
+const SOURCE_LABELS = {
+  cache: 'Redis 缓存',
+  recompute: '实时重算',
+  profile_fallback: '画像召回',
+  cold_start: '冷启动',
+  empty: '无数据'
+}
 
 function kindLabel(kind) {
   return KIND_LABELS[kind] || kind
@@ -185,7 +207,7 @@ async function load(force) {
   }
 }
 
-/** 点击推荐卡：上报 recommendation_click，并带着主题去资源页搜索 */
+/** 点击推荐卡：上报 recommendation_click，并带 open 参数直接打开对应资源详情 */
 function openResource(item) {
   if (!auth.studentId) return
   recordLearningEvent(auth.studentId, 'recommendation_click', {
@@ -194,7 +216,8 @@ function openResource(item) {
     resourceType: item.type,
     difficulty: item.difficulty
   }).catch(() => {})
-  router.push({ path: '/resources', query: { keyword: item.topic } })
+  // 带 open 参数让资源页直接打开该资源的详情弹窗，避免用户再手动搜索、点击一次。
+  router.push({ path: '/resources', query: { keyword: item.topic, open: String(item.resourceId) } })
 }
 
 /** 负反馈：后端写入 Redis 并立即重算推荐列表 */

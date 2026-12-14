@@ -7,8 +7,7 @@ import {
   loginPassword as apiLoginPassword,
   logout as apiLogout,
   refreshSession,
-  register as apiRegister,
-  switchRoles as apiSwitchRoles
+  register as apiRegister
 } from '../api/auth'
 import { tokenStore } from '../api/token'
 
@@ -22,18 +21,11 @@ export const useAuthStore = defineStore('auth', () => {
   let bootPromise = null
 
   /**
-   * 演示身份切换：仅管理员/教师可把数据视图切到指定学生。
-   * 学生的数据归属仍由后端 students.id 决定，这里只决定请求里携带哪个 studentId。
+   * 学习数据与聊天身份都来自当前登录账号唯一绑定的学生档案（students.id）。
+   * 登录态内不提供切换账号/切换学生的入口，切换账号必须先退出登录。
    */
-  const demoStudentId = ref(localStorage.getItem('learning.demoStudentId') || '')
-
-  const studentId = computed(() => {
-    if (demoStudentId.value) return demoStudentId.value
-    return user.value?.studentId != null ? String(user.value.studentId) : ''
-  })
-
-  const canSwitchStudent = computed(() =>
-    hasAnyPerm('rbac:user:read', 'path:write', 'resource:review', 'profile:write')
+  const studentId = computed(() =>
+    user.value?.studentId != null ? String(user.value.studentId) : ''
   )
 
   const isLoggedIn = computed(() => Boolean(token.value && user.value))
@@ -71,20 +63,10 @@ export const useAuthStore = defineStore('auth', () => {
     permissions.value = []
     activeRoles.value = []
     assignedRoles.value = []
-    demoStudentId.value = ''
+    // 旧版本把聊天身份存在 localStorage 里；现在身份只跟随登录态，清理残留键。
     localStorage.removeItem('learning.demoStudentId')
+    localStorage.removeItem('im.studentId')
     initialized.value = true
-  }
-
-  /** 管理员/教师演示用：传空字符串恢复为当前登录账号自己的学生档案。 */
-  function setDemoStudent(value) {
-    const next = String(value || '').trim()
-    demoStudentId.value = /^\d+$/.test(next) ? next : ''
-    if (demoStudentId.value) {
-      localStorage.setItem('learning.demoStudentId', demoStudentId.value)
-    } else {
-      localStorage.removeItem('learning.demoStudentId')
-    }
   }
 
   async function bootstrap() {
@@ -142,12 +124,6 @@ export const useAuthStore = defineStore('auth', () => {
     return result.data
   }
 
-  async function switchActiveRoles(roleCodes) {
-    const result = await apiSwitchRoles(roleCodes)
-    applySession(result.data)
-    return result.data
-  }
-
   async function logout() {
     try {
       await apiLogout()
@@ -177,15 +153,11 @@ export const useAuthStore = defineStore('auth', () => {
     displayName,
     roleNameByCode,
     studentId,
-    demoStudentId,
-    canSwitchStudent,
-    setDemoStudent,
     bootstrap,
     loginPassword,
     loginOtp,
     exchangeSso,
     register,
-    switchActiveRoles,
     logout,
     hasPerm,
     hasAnyPerm

@@ -73,7 +73,7 @@ public class ChatService {
                 log.warn("free chat failed for student {}", studentId);
                 return Map.of(
                         "mode", "CHAT",
-                        "reply", "抱歉，这次没能生成回复，请稍后再试。"
+                        "reply", "抱歉，智能模型暂时不可用，没能生成回复。请检查后端的 OPENAI_API_KEY / OPENAI_BASE_URL 配置后重试。"
                 );
             }
 
@@ -100,7 +100,7 @@ public class ChatService {
             log.warn("profile extraction failed for student {}", studentId);
             return Map.of(
                     "mode", "PROFILE_BUILDING",
-                    "reply", "我暂时没理解你的回答，可以再具体说说你的专业、年级或学习目标吗？"
+                    "reply", "我暂时无法连接智能模型，不能解析你的回答。请检查后端的 OPENAI_API_KEY / OPENAI_BASE_URL 配置后重试。"
             );
         }
 
@@ -131,7 +131,7 @@ public class ChatService {
             log.warn("tutor answer failed, type={}", type);
             return Map.of(
                     "mode", "TUTORING",
-                    "reply", "抱歉，这次没能生成解答，请稍后再试。"
+                    "reply", "抱歉，智能模型暂时不可用，没能生成解答。请检查后端的 OPENAI_API_KEY / OPENAI_BASE_URL 配置后重试。"
             );
         }
 

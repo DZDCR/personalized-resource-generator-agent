@@ -21,8 +21,6 @@ import com.example.learning.auth.security.AuthCodes;
 import com.example.learning.auth.security.AuthUserDetailsService;
 import com.example.learning.auth.security.ClientInfo;
 import com.example.learning.common.BizException;
-import com.example.learning.entity.StudentEntity;
-import com.example.learning.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -72,7 +70,7 @@ public class AuthService {
     private final ConstraintService constraintService;
     private final AuthAuditService auditService;
     private final AuthProperties properties;
-    private final StudentRepository studentRepository;
+    private final ChatAccountService chatAccountService;
 
     // ------------------------------------------------------------------
     // 登录
@@ -203,14 +201,9 @@ public class AuthService {
         user.setTokenVersion(1);
         userRepository.save(user);
 
-        // 注册即建立独立学生档案：资源/画像/路径都按 studentId 归属，
+        // 注册即建立独立学生档案：资源/画像/路径/聊天都按这个 studentId 归属，
         // 不能继续共用演示学号 1，否则多账号登录会看到同一份学习数据。
-        StudentEntity student = new StudentEntity();
-        student.setStudentNo("u-" + user.getId());
-        student.setName(user.getDisplayName());
-        studentRepository.save(student);
-        user.setStudentId(student.getId());
-        userRepository.save(user);
+        chatAccountService.ensureChatAccount(user);
 
         AuthRole studentRole = roleRepository.findByCode("ROLE_STUDENT")
                 .orElseThrow(() -> new BizException(AuthCodes.SERVER_ERROR, "系统未初始化学生角色"));

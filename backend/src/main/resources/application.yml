@@ -68,6 +68,8 @@ spring:
         options:
           model: ${OPENAI_MODEL:deepseek-chat}
           temperature: 0.7
+          # 课程文档 / 视频脚本等结构化输出较长，显式放宽输出上限，避免正文被截断。
+          max-tokens: ${OPENAI_MAX_TOKENS:8192}
 
 
 # Kafka（KRaft 模式，见 docker/docker-compose.yml）：只承载 learning.event 学习行为事件流。

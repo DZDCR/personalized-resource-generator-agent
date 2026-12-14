@@ -24,8 +24,12 @@ spring:
     port: 5672
   ai:
     openai:
-      api-key: sk-placeholder
-      base-url: http://localhost:1
+      # demo profile 也允许通过环境变量接入真实模型；未配置时仍会走降级提示。
+      api-key: ${OPENAI_API_KEY:sk-placeholder}
+      base-url: ${OPENAI_BASE_URL:https://api.deepseek.com}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:deepseek-chat}
 server:
   port: 8080
 app:

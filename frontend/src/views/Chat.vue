@@ -12,33 +12,11 @@
       <form class="profile-form" @submit.prevent="handleLoadProfile">
         <div class="field">
           <label class="form-label required" for="student-id">当前学生</label>
-          <el-select
-            v-if="auth.canSwitchStudent"
-            id="student-id"
-            :model-value="auth.demoStudentId"
-            placeholder="选择演示学生"
-            @change="handleDemoChange"
-          >
-            <el-option
-              value=""
-              :label="`我的身份（#${auth.user?.studentId ?? '-'}）`"
-            />
-            <el-option
-              v-for="student in demoStudents"
-              :key="student.id"
-              :value="String(student.id)"
-              :label="`${student.name || student.studentNo}（#${student.id}）`"
-            />
-          </el-select>
           <el-input
-            v-else
             id="student-id"
-            :model-value="auth.studentId || '未绑定学生档案'"
+            :model-value="auth.studentId ? `#${auth.studentId} · ${auth.displayName}` : '当前账号未绑定学生档案'"
             readonly
           />
-          <p v-if="auth.canSwitchStudent" class="form-hint">
-            管理员/教师切换后，资源、画像、评估、路径、推荐都会按该学生读取。
-          </p>
         </div>
         <el-button
           type="primary"
@@ -123,7 +101,6 @@
 
 <script setup>
 import { nextTick, onMounted, ref, watch } from 'vue'
-import { getDemoStudents } from '../api/auth'
 import { useAuthStore } from '../stores/authStore'
 import { useChatStore } from '../stores/chatStore'
 
@@ -132,31 +109,13 @@ const chatStore = useChatStore()
 const input = ref('')
 const inputError = ref('')
 const messageListRef = ref(null)
-const demoStudents = ref([])
 
 function handleLoadProfile() {
   chatStore.loadProfile()
 }
 
-async function handleDemoChange(value) {
-  auth.setDemoStudent(value)
-  chatStore.messages = []
-  await chatStore.loadProfile()
-}
-
-async function loadDemoStudents() {
-  if (!auth.canSwitchStudent) return
-  try {
-    const res = await getDemoStudents()
-    demoStudents.value = res.data || []
-  } catch {
-    demoStudents.value = []
-  }
-}
-
 onMounted(async () => {
   if (auth.studentId) await chatStore.loadProfile()
-  await loadDemoStudents()
 })
 
 function handleSend() {

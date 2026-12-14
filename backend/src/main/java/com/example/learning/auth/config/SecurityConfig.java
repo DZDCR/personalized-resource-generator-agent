@@ -99,7 +99,7 @@ public class SecurityConfig {
                                 "/api/auth/sso/**",
                                 "/api/auth/dev/**",
                                 "/error").permitAll()
-                        .requestMatchers("/api/auth/**", "/api/admin/**").authenticated()
+                        .requestMatchers("/api/auth/**", "/api/admin/**", "/api/im/**").authenticated()
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))

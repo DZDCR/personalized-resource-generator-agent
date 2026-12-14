@@ -44,6 +44,7 @@ public class UserAdminService {
     private final ConstraintService constraintService;
     private final RbacQueryService queryService;
     private final AuthAuditService auditService;
+    private final ChatAccountService chatAccountService;
 
     @Transactional(readOnly = true)
     public PageView<UserView> search(String keyword, int page, int size) {
@@ -97,6 +98,8 @@ public class UserAdminService {
         user.setStatus(UserStatus.ACTIVE);
         user.setTokenVersion(1);
         userRepository.save(user);
+        // 新建账号立即建立唯一的聊天身份，不能等到首次登录或重启才补。
+        chatAccountService.ensureChatAccount(user);
 
         if (request.roleIds() != null) {
             assignRoles(user.getId(), request.roleIds(), actor, client);
