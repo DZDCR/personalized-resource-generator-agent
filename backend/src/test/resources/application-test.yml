@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:authtest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    url: jdbc:h2:mem:authtest;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
@@ -22,6 +22,10 @@ app:
     secure-cookie: false
     captcha:
       enabled: false
+    otp:
+      delivery: LOCAL
+      # 测试产物写进 target，避免在源码目录留下 data/otp-outbox
+      local-outbox-dir: target/test-otp-outbox
     jwt:
       secret: auth-test-secret-at-least-32-bytes-long-2026
       issuer: learning-agent-test

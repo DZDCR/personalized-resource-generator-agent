@@ -1,7 +1,7 @@
 import request from './request'
 
-export function sendChat(studentId, message) {
-  return request.post('/chat', { studentId, message })
+export function sendChat(studentId, message, mode) {
+  return request.post('/chat', { studentId, message, mode })
 }
 
 export function getProfile(studentId) {
@@ -12,8 +12,22 @@ export function generateResources(studentId, topic, resourceTypes) {
   return request.post('/resources/generate', { studentId, topic, resourceTypes })
 }
 
+/**
+ * 查询生成任务状态（Redis）。
+ * WebSocket 只能推进度、不保证可达，页面的「任务是否结束」以这里为准；
+ * silent 避免轮询过程中的偶发 404（任务刚入队还没写状态）弹出一串错误提示。
+ */
+export function getTaskStatus(taskId) {
+  return request.get(`/resources/task/${taskId}`, { silent: true })
+}
+
 export function listResources(studentId) {
   return request.get(`/resources/${studentId}`)
+}
+
+/** 资源详情（打开资源时展示正文，并上报 resource_open 行为） */
+export function getResourceDetail(id) {
+  return request.get(`/resources/detail/${id}`)
 }
 
 /** 全文检索：筛选、排序、游标分页均由后端倒排索引完成。 */
@@ -28,6 +42,14 @@ export function suggestResources(prefix, limit = 8) {
 
 export function generatePath(studentId, targetTopic) {
   return request.post('/path/generate', { studentId, targetTopic })
+}
+
+export function getCurrentPath(studentId) {
+  return request.get(`/path/${studentId}`)
+}
+
+export function completePathNode(nodeId, studentId) {
+  return request.post(`/path/node/${nodeId}/done`, null, { params: { studentId } })
 }
 
 export function submitQuiz(payload) {
@@ -123,4 +145,57 @@ export function burstDemoLogs(count) {
 /** 查看各级别的实际生效值（演示级别继承） */
 export function getLogLevels() {
   return request.get('/logs/demo/levels')
+}
+
+// ---------------------------------------------------------------------------
+// 学习行为埋点（写入 learning_events，同时投递 Kafka 供实时推荐消费）
+// ---------------------------------------------------------------------------
+
+export function recordLearningEvent(studentId, eventType, payload) {
+  return request.post(`/telemetry/${studentId}/${eventType}`, payload)
+}
+
+// ---------------------------------------------------------------------------
+// 实时推荐（Kafka 消费端算出，读路径是 Redis 缓存）
+// ---------------------------------------------------------------------------
+
+/** limit 为 0 表示用后端默认条数 */
+export function getRecommendations(studentId, limit = 0) {
+  return request.get(`/recommendations/${studentId}`, { params: { limit } })
+}
+
+/** 跳过缓存，立刻按当前兴趣窗口重算 */
+export function refreshRecommendations(studentId, limit = 0) {
+  return request.post(`/recommendations/${studentId}/refresh`, null, { params: { limit } })
+}
+
+/** 推荐负反馈：不感兴趣，7 天内不再召回该资源 */
+export function submitRecommendationFeedback(studentId, resourceId, reason = 'not_interested') {
+  return request.post(`/recommendations/${studentId}/feedback`, { resourceId, reason })
+}
+
+// ---------------------------------------------------------------------------
+// 运维大屏（队列指标 + 限流指标）
+// ---------------------------------------------------------------------------
+
+export function getMqMetrics() {
+  return request.get('/ops/mq/metrics')
+}
+
+/** 趋势曲线：minutes 回看区间，bucketSeconds 桶宽 */
+export function getMqMetricsHistory(params) {
+  return request.get('/ops/mq/metrics/history', { params })
+}
+
+export function getRateLimitMetrics() {
+  return request.get('/ops/rate-limit/metrics')
+}
+
+export function getSamplerStatus() {
+  return request.get('/ops/mq/metrics/sampler')
+}
+
+/** 学习指标：活跃学生 / 资源完成率 / 测验正确率 / 推荐点击率 */
+export function getLearningMetrics() {
+  return request.get('/ops/learning/metrics')
 }

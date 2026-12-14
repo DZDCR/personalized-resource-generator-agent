@@ -21,6 +21,8 @@ import com.example.learning.auth.security.AuthCodes;
 import com.example.learning.auth.security.AuthUserDetailsService;
 import com.example.learning.auth.security.ClientInfo;
 import com.example.learning.common.BizException;
+import com.example.learning.entity.StudentEntity;
+import com.example.learning.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -70,6 +72,7 @@ public class AuthService {
     private final ConstraintService constraintService;
     private final AuthAuditService auditService;
     private final AuthProperties properties;
+    private final StudentRepository studentRepository;
 
     // ------------------------------------------------------------------
     // 登录
@@ -200,6 +203,15 @@ public class AuthService {
         user.setTokenVersion(1);
         userRepository.save(user);
 
+        // 注册即建立独立学生档案：资源/画像/路径都按 studentId 归属，
+        // 不能继续共用演示学号 1，否则多账号登录会看到同一份学习数据。
+        StudentEntity student = new StudentEntity();
+        student.setStudentNo("u-" + user.getId());
+        student.setName(user.getDisplayName());
+        studentRepository.save(student);
+        user.setStudentId(student.getId());
+        userRepository.save(user);
+
         AuthRole studentRole = roleRepository.findByCode("ROLE_STUDENT")
                 .orElseThrow(() -> new BizException(AuthCodes.SERVER_ERROR, "系统未初始化学生角色"));
         AuthUserRole relation = new AuthUserRole();
@@ -257,9 +269,10 @@ public class AuthService {
             }
         }
         // 无论账号是否存在都返回同一提示，避免账号枚举。
+        // 本地投递模式下把验证码一并返回，便于本机完成找回密码；GATEWAY 模式保持不回显。
         return new SendCodeView(true,
                 "如果该账号存在，我们已向绑定的邮箱/手机号发送验证码，5 分钟内有效。",
-                properties.isDevMode() ? debugCode : null, ttl());
+                properties.getOtp().isLocalDelivery() ? debugCode : null, ttl());
     }
 
     @Transactional
@@ -527,7 +540,7 @@ public class AuthService {
     }
 
     private UserView toView(AuthUser user, List<RoleBrief> roles) {
-        return new UserView(user.getId(), user.getUsername(), user.getDisplayName(), user.getEmail(),
+        return new UserView(user.getId(), user.getStudentId(), user.getUsername(), user.getDisplayName(), user.getEmail(),
                 user.getPhone(), user.getStatus().name(), isLocked(user), user.getFailedAttempts(),
                 user.getLastLoginAt(), user.getLastLoginIp(), user.getCreatedAt(), roles);
     }

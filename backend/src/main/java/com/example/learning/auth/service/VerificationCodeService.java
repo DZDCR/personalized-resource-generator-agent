@@ -21,10 +21,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 邮箱/短信一次性验证码。
  *
  * <p>验证码只保存 HMAC-SHA256 摘要；5 分钟有效、60 秒重发冷却、最多 5 次尝试、
- * 每小时最多 8 次发送。开发模式返回 debugCode 并写入发件箱，生产模式仅写日志。</p>
+ * 每小时最多 8 次发送。投递方式由 {@code app.auth.otp.delivery} 控制：
+ * LOCAL 写入本地 outbox 文件并在接口回显，GATEWAY 仅写脱敏日志（生产替换点）。</p>
  *
- * <p>生产替换点：EMAIL 使用 JavaMailSender/SMTP 或云邮件服务；SMS 使用阿里云/腾讯云短信网关。
- * 若部署多实例，Caffeine 需替换为 Redis 并保留同样的 TTL/原子计数语义。</p>
+ * <p>生产替换点：GATEWAY 模式下 EMAIL 使用 JavaMailSender/SMTP 或云邮件服务；
+ * SMS 使用阿里云/腾讯云短信网关。若部署多实例，Caffeine 需替换为 Redis 并保留同样的 TTL/原子计数语义。</p>
  */
 @Slf4j
 @Service
@@ -39,6 +40,7 @@ public class VerificationCodeService {
 
     private final AuthProperties properties;
     private final DevOutboxService outbox;
+    private final LocalOtpOutboxService localOutbox;
     private final SecureRandom random = new SecureRandom();
 
     private final Cache<String, CodeEntry> codes = Caffeine.newBuilder()
@@ -70,17 +72,25 @@ public class VerificationCodeService {
         String code = String.format("%06d", random.nextInt(1_000_000));
         Instant expiresAt = now.plusSeconds(properties.getOtp().getTtlSeconds());
         codes.put(key, new CodeEntry(hmac(key, code), now, expiresAt, 0));
+        // dev outbox 仅服务于 dev-mode 下的调试端点，与本地投递互不影响。
         if (properties.isDevMode()) {
             outbox.record(normalizedChannel, normalizedTarget, normalizedScene, code, expiresAt);
-            log.info("[DEV] {} 验证码 scene={} target={} code={}", normalizedChannel, normalizedScene,
-                    mask(normalizedTarget), code);
+        }
+        boolean localDelivery = properties.getOtp().isLocalDelivery();
+        if (localDelivery) {
+            localOutbox.deliver(normalizedChannel, normalizedTarget, normalizedScene, code, expiresAt);
+            log.info("[LOCAL] {} 验证码 scene={} target={} code={}（本地投递，未接真实网关）",
+                    normalizedChannel, normalizedScene, mask(normalizedTarget), code);
         } else {
-            // 生产环境在此调用邮件/短信网关；日志不输出验证码。
+            // GATEWAY：在此调用邮件/短信网关；日志不输出验证码。
             log.info("send verification code via {} to {} scene={}", normalizedChannel,
                     mask(normalizedTarget), normalizedScene);
         }
-        String message = "验证码已发送，有效期 " + (properties.getOtp().getTtlSeconds() / 60) + " 分钟";
-        return new SendCodeView(true, message, properties.isDevMode() ? code : null,
+        String message = localDelivery
+                ? "本地验证码已生成（未接入真实短信/邮件），有效期 "
+                        + (properties.getOtp().getTtlSeconds() / 60) + " 分钟"
+                : "验证码已发送，有效期 " + (properties.getOtp().getTtlSeconds() / 60) + " 分钟";
+        return new SendCodeView(true, message, localDelivery ? code : null,
                 (int) properties.getOtp().getTtlSeconds());
     }
 

@@ -14,8 +14,14 @@
           <el-tag v-if="step.status" :type="statusType(step.status)" size="small">
             {{ step.status }}
           </el-tag>
-          <el-button v-if="step.status === 'AVAILABLE'" type="primary" size="small" plain>
-            开始学习
+          <el-button
+            v-if="step.status === 'AVAILABLE' && step.id"
+            type="primary"
+            size="small"
+            plain
+            @click="$emit('node-done', step)"
+          >
+            标记完成
           </el-button>
         </div>
       </el-timeline-item>
@@ -28,6 +34,8 @@
 defineProps({
   steps: { type: Array, default: () => [] }
 })
+
+defineEmits(['node-done'])
 
 function statusType(status) {
   const map = { DONE: 'success', AVAILABLE: 'primary', LOCKED: 'info', RUNNING: 'warning' }

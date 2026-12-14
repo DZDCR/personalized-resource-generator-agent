@@ -5,6 +5,7 @@ import com.example.learning.auth.dto.AuthRequests;
 import com.example.learning.auth.dto.AuthViews.CaptchaView;
 import com.example.learning.auth.dto.AuthViews.MeView;
 import com.example.learning.auth.dto.AuthViews.SendCodeView;
+import com.example.learning.auth.dto.AuthViews.StudentBrief;
 import com.example.learning.auth.dto.AuthViews.TokenResponse;
 import com.example.learning.auth.security.AuthCodes;
 import com.example.learning.auth.security.ClientInfo;
@@ -16,6 +17,8 @@ import com.example.learning.auth.service.RateLimitService;
 import com.example.learning.auth.service.SsoService;
 import com.example.learning.common.ApiResult;
 import com.example.learning.common.BizException;
+import com.example.learning.entity.StudentEntity;
+import com.example.learning.repository.StudentRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -57,6 +60,7 @@ public class AuthController {
     private final DevOutboxService outboxService;
     private final RateLimitService rateLimitService;
     private final AuthProperties properties;
+    private final StudentRepository studentRepository;
 
     @GetMapping("/captcha")
     public ApiResult<CaptchaView> captcha() {
@@ -160,6 +164,14 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResult<MeView> me(@AuthenticationPrincipal Jwt jwt) {
         return ApiResult.success(authService.me(JwtClaims.userId(jwt), JwtClaims.activeRoles(jwt)));
+    }
+
+    /** 演示身份切换：管理员/教师可选的学生档案列表（只列已有 students 行）。 */
+    @GetMapping("/demo-students")
+    public ApiResult<List<StudentBrief>> demoStudents() {
+        return ApiResult.success(studentRepository.findAll().stream()
+                .map(s -> new StudentBrief(s.getId(), s.getStudentNo(), s.getName()))
+                .toList());
     }
 
     @PutMapping("/password")

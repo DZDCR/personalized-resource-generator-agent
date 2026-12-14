@@ -14,6 +14,7 @@ export const resetPassword = (data) => request.post('/auth/reset', data)
 export const refreshSession = () => request.post('/auth/refresh', null, { skipAuthRefresh: true, silent: true })
 export const logout = () => request.post('/auth/logout', null, { silent: true })
 export const getMe = () => request.get('/auth/me', { skipAuthRefresh: true, silent: true })
+export const getDemoStudents = () => request.get('/auth/demo-students', { silent: true })
 export const changePassword = (data) => request.put('/auth/password', data)
 export const switchRoles = (roleCodes) => request.post('/auth/session/roles', { roleCodes })
 

@@ -72,7 +72,7 @@
                 </el-button>
               </div>
             </el-form-item>
-            <div v-if="debug.email" class="debug-code">开发模式验证码：<b>{{ debug.email }}</b></div>
+            <div v-if="debug.email" class="debug-code">本地验证码（未接入真实邮件网关）：<b>{{ debug.email }}</b></div>
             <el-button type="primary" size="large" class="submit-btn" :loading="loading"
               @click="submitOtp('EMAIL')">登录</el-button>
           </el-form>
@@ -92,7 +92,7 @@
                 </el-button>
               </div>
             </el-form-item>
-            <div v-if="debug.sms" class="debug-code">开发模式验证码：<b>{{ debug.sms }}</b></div>
+            <div v-if="debug.sms" class="debug-code">本地验证码（未接入真实短信网关）：<b>{{ debug.sms }}</b></div>
             <el-button type="primary" size="large" class="submit-btn" :loading="loading"
               @click="submitOtp('SMS')">登录</el-button>
           </el-form>

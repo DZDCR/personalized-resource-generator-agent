@@ -2,8 +2,6 @@ package com.example.learning.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
@@ -40,36 +38,26 @@ public class ResourceEntity {
     private Long studentId;
 
     /** 结构化产物 JSON */
-<<<<<<< HEAD
-<<<<<<< HEAD
     @Lob
-=======
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
->>>>>>> big-screen
-=======
-    @Column(columnDefinition = "json")
->>>>>>> dev-pg-homework
     private String contentJson;
 
     /** Qdrant 向量 id（语义检索） */
     private String vectorId;
 
     /** 元信息：知识点清单、预估时长等 */
-<<<<<<< HEAD
-<<<<<<< HEAD
     @Lob
-=======
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
->>>>>>> big-screen
-=======
-    @Column(columnDefinition = "json")
->>>>>>> dev-pg-homework
     private String metaJson;
 
     /** 由哪个任务生成（幂等去重） */
     private String taskId;
+
+    /** 审核状态：DRAFT / IN_REVIEW / PUBLISHED / REJECTED；只有 PUBLISHED 进入推荐池 */
+    @Column(nullable = false, length = 16)
+    private String status = "PUBLISHED";
+
+    /** 资源版本号：重新生成/修订时递增 */
+    @Column(nullable = false)
+    private Integer version = 1;
 
     private Instant createdAt;
 }

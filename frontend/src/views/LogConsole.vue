@@ -1,5 +1,4 @@
 <template>
-<<<<<<< HEAD
   <div class="page">
     <header class="page-header">
       <div>
@@ -11,10 +10,6 @@
     <div class="log-page">
       <!-- 工具条：筛选 + 实时控制 -->
     <el-card shadow="never" :body-style="{ padding: '16px' }">
-=======
-  <div class="log-page">
-    <!-- 工具条：筛选 + 实时控制 -->
-    <el-card shadow="never" :body-style="{ padding: '12px' }">
       <!-- 后端没返回通道信息时，说明它还是旧版本：直接说清楚，别让人以为筛选坏了 -->
       <el-alert
         v-if="stats.memorySize !== undefined && !stats.channelCounts"
@@ -40,7 +35,6 @@
         </button>
       </div>
 
->>>>>>> feat/logging-framework
       <div class="toolbar">
         <el-select
           v-model="filter.level"

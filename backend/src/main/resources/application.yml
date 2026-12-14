@@ -27,24 +27,12 @@ spring:
     virtual:
       enabled: true
   datasource:
-<<<<<<< HEAD
-<<<<<<< HEAD
-    # MySQL 8.x；createDatabaseIfNotExist 便于本地首次启动自动建库
-    url: jdbc:mysql://localhost:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
-    username: learning
-    password: learning123
-=======
-    # 本机只安装 MySQL 时的默认连接；可通过 MYSQL_* 环境变量覆盖。
-    # createDatabaseIfNotExist=true 让首次启动自动建库，表结构由 JPA ddl-auto 维护。
+    # 默认连接 docker-compose / README 中的 learning 账号，可用 MYSQL_* 环境变量覆盖
+    # （本机只有 root 时，用 MYSQL_USERNAME=root 与 MYSQL_PASSWORD=... 覆盖）。
+    # createDatabaseIfNotExist=true 让首次启动自动建库，表结构由 Flyway 维护。
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:learning}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
-    username: ${MYSQL_USERNAME:root}
-    password: "${MYSQL_PASSWORD:}"
->>>>>>> dev-pg-homework
-=======
-    url: jdbc:mysql://localhost:3306/learning?useSSL=false&serverTimezone=Asia/Shanghai
-    username: root
-    password: 123456
->>>>>>> feat/update-code
+    username: ${MYSQL_USERNAME:learning}
+    password: ${MYSQL_PASSWORD:learning123}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -54,28 +42,20 @@ spring:
     properties:
       hibernate:
         format_sql: true
-<<<<<<< HEAD
-<<<<<<< HEAD
   flyway:
     enabled: true
     locations: classpath:db/migration
-=======
-  servlet:
-    multipart:
-      # 大文件分片上传：单个分片上限，整体请求上限
-      max-file-size: 100MB
-      max-request-size: 200MB
-      file-size-threshold: 2MB
->>>>>>> big-screen
-=======
-        dialect: org.hibernate.dialect.MySQL8Dialect
->>>>>>> feat/update-code
   data:
     redis:
       host: localhost
       port: 6379
-    neo4j:
-      uri: bolt://localhost:7687
+  # Neo4j 连接属性在 Spring Boot 3 中是 spring.neo4j.*（不是 spring.data.neo4j.*）；
+  # 写成后者不会生效，驱动会用无认证连接而被服务端拒绝，健康检查恒为 DOWN。
+  neo4j:
+    uri: bolt://localhost:7687
+    # Spring Boot 3.x 中账号密码位于 authentication 下；
+    # 写成 spring.neo4j.username/password 不会被绑定，驱动会以无认证方式连接被拒。
+    authentication:
       username: neo4j
       password: learning123
   ai:
@@ -89,6 +69,37 @@ spring:
           model: ${OPENAI_MODEL:deepseek-chat}
           temperature: 0.7
 
+
+# Kafka（KRaft 模式，见 docker/docker-compose.yml）：只承载 learning.event 学习行为事件流。
+# 连接参数全部可用环境变量覆盖；Kafka 未启动时应用仍能正常启动，事件投递降级为告警日志。
+spring.kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  producer:
+    key-serializer: org.apache.kafka.common.serialization.StringSerializer
+    value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    acks: all
+    retries: 3
+    properties:
+      enable.idempotence: true
+      # Kafka 不可用时，业务线程最多等这么久就去降级，不能让答疑/埋点接口卡死
+      max.block.ms: 2000
+      request.timeout.ms: 3000
+      delivery.timeout.ms: 6000
+  consumer:
+    key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    group-id: ${KAFKA_CONSUMER_GROUP:learning-recommendation}
+    auto-offset-reset: earliest
+    # 手动提交：处理完兴趣窗口与推荐重算再确认，避免消息丢失
+    enable-auto-commit: false
+  listener:
+    ack-mode: record
+    missing-topics-fatal: false
+  admin:
+    # Kafka 未启动时也要让应用正常起来：建 topic 失败只记日志，不阻断启动
+    fail-fast: false
+    operation-timeout: 5s
+    close-timeout: 5s
 
 spring.rabbitmq:
   host: localhost
@@ -115,6 +126,12 @@ app:
     dev-mode: ${AUTH_DEV_MODE:false}
     seed-enabled: ${AUTH_SEED_ENABLED:true}
     secure-cookie: ${AUTH_SECURE_COOKIE:false}
+    otp:
+      # 验证码投递：LOCAL 本地投递（写 outbox 文件 + 接口回显，供本机完整走通注册/找回/验证码登录）；
+      # GATEWAY 走真实邮件/短信网关（本项目未接入，生产部署时切换）。
+      # 注意：LOCAL 不是 dev-mode，默认不会开放 /api/auth/dev/** 调试端点。
+      delivery: ${AUTH_OTP_DELIVERY:LOCAL}
+      local-outbox-dir: ${AUTH_OTP_OUTBOX_DIR:./data/otp-outbox}
     jwt:
       secret: ${AUTH_JWT_SECRET:learning-agent-rbac3-dev-secret-change-me-2026}
       issuer: ${AUTH_JWT_ISSUER:learning-agent}
@@ -240,6 +257,23 @@ app:
     max-retry: 3            # 最大重试次数，超过进入死信队列
     lease-seconds: 300      # 并发名额租约（持有者崩溃自动释放）
     max-concurrent-llm: 3   # 同一时刻最多几个任务真正调用大模型
+    # 大屏采样：定时把队列指标落库并推给前端（趋势曲线的数据源）
+    metrics:
+      sample-enabled: ${MQ_METRICS_SAMPLE_ENABLED:true}
+      sample-interval-ms: ${MQ_METRICS_SAMPLE_INTERVAL_MS:5000}
+      retention-hours: ${MQ_METRICS_RETENTION_HOURS:72}
+  # Kafka 只承载学习行为事件流；任务队列仍然走 RabbitMQ，两者职责不混
+  kafka:
+    enabled: ${KAFKA_ENABLED:true}
+    learning-topic: ${KAFKA_LEARNING_TOPIC:learning.event}
+    partitions: 3           # 按 studentId 分区，同一学生的行为天然有序
+    replicas: 1
+  # 实时推荐：兴趣窗口权重与推荐结果缓存
+  recommendation:
+    half-life-hours: ${REC_HALF_LIFE_HOURS:168}   # 兴趣衰减半衰期（7 天）
+    limit: ${REC_LIMIT:10}                        # 单次推荐条数
+    cache-minutes: ${REC_CACHE_MINUTES:120}       # rec:user:{id} 缓存时长
+    result-retention-days: ${REC_RESULT_RETENTION_DAYS:7}
   # 网关限流参数（与 gateway/application.yml 保持一致，供大屏展示）
   gateway-rate-limit:
     replenish-rate: 10
@@ -254,3 +288,10 @@ app:
 logging:
   level:
     com.example.learning: DEBUG
+
+management:
+  health:
+    # 检索走进程内倒排索引（ResourceIndex），Elasticsearch 不在 docker-compose 中；
+    # 保留该健康指示器会让 /actuator/health 恒为 DOWN，无法反映真实可用性。
+    elasticsearch:
+      enabled: false

@@ -29,7 +29,7 @@
       <template v-else>
         <h1>设置新密码</h1>
         <el-alert type="success" :closable="false" show-icon class="alert" :title="notice" />
-        <div v-if="debugCode" class="debug">开发模式验证码：<b>{{ debugCode }}</b></div>
+        <div v-if="debugCode" class="debug">本地验证码（未接入真实短信/邮件网关）：<b>{{ debugCode }}</b></div>
 
         <el-form label-position="top" class="form" @submit.prevent="reset">
           <el-form-item label="验证码">

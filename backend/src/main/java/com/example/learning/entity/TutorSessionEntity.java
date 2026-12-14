@@ -21,11 +21,7 @@ public class TutorSessionEntity {
     private Long studentId;
 
     /** 对话 JSON 数组 */
-<<<<<<< HEAD
     @Lob
-=======
-    @Column(columnDefinition = "json")
->>>>>>> dev-pg-homework
     private String messagesJson;
 
     /** 是否已解决 */

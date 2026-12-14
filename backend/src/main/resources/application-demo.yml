@@ -1,17 +1,10 @@
 spring:
   datasource:
-<<<<<<< HEAD
     # 聊天演示也统一使用 MySQL；首次启动自动建库
     url: jdbc:mysql://localhost:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
     username: learning
     password: learning123
     driver-class-name: com.mysql.cj.jdbc.Driver
-=======
-    url: jdbc:h2:mem:learningdemo;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
-    username: sa
-    password:
-    driver-class-name: org.h2.Driver
->>>>>>> dev-pg-homework
   jpa:
     hibernate:
       ddl-auto: none

@@ -2,7 +2,6 @@ version: "3.8"
 
 services:
   mysql:
-<<<<<<< HEAD
     image: mysql:8.0
     container_name: learning-mysql
     environment:
@@ -10,26 +9,15 @@ services:
       MYSQL_USER: learning
       MYSQL_PASSWORD: learning123
       MYSQL_ROOT_PASSWORD: root123
-=======
-    image: mysql:8.4
-    container_name: learning-mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: root123
-      MYSQL_DATABASE: learning
-      MYSQL_USER: learning
-      MYSQL_PASSWORD: learning123
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
->>>>>>> dev-pg-homework
     ports:
-      - "3306:3306"
+      # 默认 3306；宿主机自有 MySQL 占用 3306 时可用
+      # MYSQL_HOST_PORT=13306 启动，并同步设置 MYSQL_PORT=13306
+      - "${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-<<<<<<< HEAD
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
-=======
->>>>>>> dev-pg-homework
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ulearning -plearning123 --silent"]
       interval: 10s
@@ -40,7 +28,9 @@ services:
     image: redis:7-alpine
     container_name: learning-redis
     ports:
-      - "6379:6379"
+      # 默认仍映射 6379；本机 6379 被其他 Redis 占用时可用
+      # REDIS_HOST_PORT=6380 启动，并同步设置 SPRING_DATA_REDIS_PORT=6380
+      - "${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
 
@@ -53,6 +43,42 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+
+  # ------------------------------------------------------------------
+  # Kafka（KRaft 单节点，不引入 Zookeeper）：只承载学习行为事件流 learning.event。
+  # 任务队列/重试/死信仍然由 RabbitMQ 负责，两者职责不混。
+  # 宿主机客户端连 localhost:9092；容器内（backend）连 kafka:29092。
+  # ------------------------------------------------------------------
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: learning-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,INTERNAL://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      # topic 由后端 KafkaAdmin 声明（3 分区、按 studentId 分区）
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      CLUSTER_ID: learning-kraft-cluster-0001
+    ports:
+      - "${KAFKA_HOST_PORT:-9092}:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
 
   neo4j:
     image: neo4j:5.20
@@ -175,24 +201,23 @@ services:
       dockerfile: ../docker/Dockerfile.backend
     container_name: learning-backend
     environment:
-<<<<<<< HEAD
       SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
-=======
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
->>>>>>> dev-pg-homework
       SPRING_DATASOURCE_USERNAME: learning
       SPRING_DATASOURCE_PASSWORD: learning123
-      SPRING_DATA_NEO4J_URI: bolt://neo4j:7687
-      SPRING_DATA_NEO4J_USERNAME: neo4j
-      SPRING_DATA_NEO4J_PASSWORD: learning123
+      SPRING_NEO4J_URI: bolt://neo4j:7687
+      SPRING_NEO4J_AUTHENTICATION_USERNAME: neo4j
+      SPRING_NEO4J_AUTHENTICATION_PASSWORD: learning123
       SPRING_RABBITMQ_HOST: rabbitmq
-      SPRING_REDIS_HOST: redis
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       APP_QDRANT_HOST: qdrant
       OPENAI_API_KEY: ${OPENAI_API_KEY}
     ports:
       - "8080:8080"
     depends_on:
       mysql:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
   frontend:
@@ -208,6 +233,7 @@ services:
 volumes:
   mysql_data:
   redis_data:
+  kafka_data:
   neo4j_data:
   qdrant_data:
   # rustfs 服务声明了 4 个数据卷（RUSTFS_VOLUMES=/data/rustfs{0...3}），

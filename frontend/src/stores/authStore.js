@@ -21,6 +21,21 @@ export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
   let bootPromise = null
 
+  /**
+   * 演示身份切换：仅管理员/教师可把数据视图切到指定学生。
+   * 学生的数据归属仍由后端 students.id 决定，这里只决定请求里携带哪个 studentId。
+   */
+  const demoStudentId = ref(localStorage.getItem('learning.demoStudentId') || '')
+
+  const studentId = computed(() => {
+    if (demoStudentId.value) return demoStudentId.value
+    return user.value?.studentId != null ? String(user.value.studentId) : ''
+  })
+
+  const canSwitchStudent = computed(() =>
+    hasAnyPerm('rbac:user:read', 'path:write', 'resource:review', 'profile:write')
+  )
+
   const isLoggedIn = computed(() => Boolean(token.value && user.value))
   const displayName = computed(() => user.value?.displayName || user.value?.username || '未登录')
   const roleNameByCode = computed(() => {
@@ -56,7 +71,20 @@ export const useAuthStore = defineStore('auth', () => {
     permissions.value = []
     activeRoles.value = []
     assignedRoles.value = []
+    demoStudentId.value = ''
+    localStorage.removeItem('learning.demoStudentId')
     initialized.value = true
+  }
+
+  /** 管理员/教师演示用：传空字符串恢复为当前登录账号自己的学生档案。 */
+  function setDemoStudent(value) {
+    const next = String(value || '').trim()
+    demoStudentId.value = /^\d+$/.test(next) ? next : ''
+    if (demoStudentId.value) {
+      localStorage.setItem('learning.demoStudentId', demoStudentId.value)
+    } else {
+      localStorage.removeItem('learning.demoStudentId')
+    }
   }
 
   async function bootstrap() {
@@ -148,6 +176,10 @@ export const useAuthStore = defineStore('auth', () => {
     isLoggedIn,
     displayName,
     roleNameByCode,
+    studentId,
+    demoStudentId,
+    canSwitchStudent,
+    setDemoStudent,
     bootstrap,
     loginPassword,
     loginOtp,

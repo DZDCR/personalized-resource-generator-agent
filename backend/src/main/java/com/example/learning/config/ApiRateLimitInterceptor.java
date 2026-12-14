@@ -42,9 +42,13 @@ public class ApiRateLimitInterceptor implements HandlerInterceptor {
 
         response.setHeader("X-RateLimit-Remaining", String.valueOf(result.remaining()));
 
-        // 累计放行/限流次数，供监控大屏展示
-        stringRedisTemplate.opsForValue()
-                .increment(result.allowed() ? "rl:stat:allowed" : "rl:stat:denied");
+        // 累计放行/限流次数，供监控大屏展示；统计失败不能影响业务请求
+        try {
+            stringRedisTemplate.opsForValue()
+                    .increment(result.allowed() ? "rl:stat:allowed" : "rl:stat:denied");
+        } catch (RuntimeException ex) {
+            log.debug("rate limit stats unavailable: {}", ex.getMessage());
+        }
 
         if (result.allowed()) {
             return true;

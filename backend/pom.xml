@@ -20,6 +20,8 @@
     <properties>
         <awssdk.version>2.28.16</awssdk.version>
         <java.version>21</java.version>
+        <!-- 与 java.version 保持一致：显式声明字节码目标，避免继承值被改后静默漂移 -->
+        <maven.compiler.release>21</maven.compiler.release>
         <spring-ai.version>1.0.0-M3</spring-ai.version>
         <mapstruct.version>1.6.2</mapstruct.version>
         <lombok.version>1.18.34</lombok.version>
@@ -90,11 +92,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
-<<<<<<< HEAD
+        <!-- Kafka：只承载学习行为事件流（learning.event），任务队列仍是 RabbitMQ -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
         <!-- MySQL 8.x 驱动；版本由 Spring Boot 统一管理 -->
-=======
-        <!-- MySQL 驱动 -->
->>>>>>> feat/update-code
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
@@ -167,10 +170,6 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-<<<<<<< HEAD
-=======
-        <!-- demo profile：无 Docker 时用内存 H2 启动聊天演示；生产仍使用 MySQL -->
->>>>>>> dev-pg-homework
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>
@@ -178,7 +177,18 @@
         </dependency>
     </dependencies>
 
-<<<<<<< HEAD
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <repositories>
         <!-- 先查中央仓库，未命中的 Spring AI 里程碑版本再查 spring-milestones，避免每个依赖先等 milestone 超时 -->
         <repository>
@@ -195,33 +205,42 @@
         </repository>
     </repositories>
 
-=======
->>>>>>> big-screen
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.springframework.ai</groupId>
-                <artifactId>spring-ai-bom</artifactId>
-                <version>${spring-ai.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
-
-    <repositories>
-        <repository>
-            <id>spring-milestones</id>
-            <name>Spring Milestones</name>
-            <url>https://repo.spring.io/milestone</url>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-        </repository>
-    </repositories>
-
     <build>
         <plugins>
+            <!-- 构建环境自检：本项目的注解处理器（Lombok 1.18.34）只支持到 JDK 21，
+                 在 JDK 22+ 上编译会抛 IllegalAccessError/ExceptionInInitializerError，
+                 堆栈完全指不到根因。这里在 validate 阶段就拦下来并给出可操作提示。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>enforce-build-environment</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[21,22)</version>
+                                    <message>
+本项目必须用 JDK 21 构建（当前 Maven 运行在 ${java.runtime.version} 上）。
+请把 JAVA_HOME 指向 JDK 21 后重试，例如：
+  Windows: set JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot
+  macOS/Linux: export JAVA_HOME=/path/to/jdk-21
+也可以用 backend/run.bat（或 run.sh）启动，脚本会自动挑选 JDK 21，无需改全局 JAVA_HOME。
+                                    </message>
+                                </requireJavaVersion>
+                                <requireMavenVersion>
+                                    <version>[3.9,)</version>
+                                </requireMavenVersion>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

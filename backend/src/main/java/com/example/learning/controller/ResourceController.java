@@ -15,9 +15,12 @@ import com.example.learning.service.ResourceTaskProducer;
 import com.example.learning.service.TaskStatusService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 资源接口：多智能体生成 + 查询。
@@ -29,12 +32,9 @@ public class ResourceController {
 
     private final Orchestrator orchestrator;
     private final ResourceService resourceService;
-<<<<<<< HEAD
     private final ResourceTaskProducer taskProducer;
     private final TaskStatusService taskStatusService;
-=======
     private final ResourceSearchService resourceSearchService;
->>>>>>> dev-pg-homework
 
     /**
      * 提交生成任务：走 RabbitMQ 队列（生产推荐路径）。
@@ -65,6 +65,35 @@ public class ResourceController {
     @GetMapping("/detail/{id}")
     public ApiResult<ResourceEntity> detail(@PathVariable Long id) {
         return ApiResult.success(resourceService.get(id));
+    }
+
+    /** 待审核资源列表（需要 resource:review 权限）。 */
+    @GetMapping("/review/pending")
+    @PreAuthorize("hasAuthority('resource:review')")
+    public ApiResult<List<ResourceEntity>> pendingReview() {
+        return ApiResult.success(resourceService.pendingReview());
+    }
+
+    /** 审核：{"approved":true,"comment":"..."}；通过后状态为 APPROVED，等待发布。 */
+    @PostMapping("/{id}/review")
+    @PreAuthorize("hasAuthority('resource:review')")
+    public ApiResult<ResourceEntity> review(@PathVariable Long id,
+                                            @RequestBody(required = false) Map<String, Object> body,
+                                            Authentication authentication) {
+        boolean approved = body != null && Boolean.TRUE.equals(body.get("approved"));
+        String comment = body == null || body.get("comment") == null ? "" : String.valueOf(body.get("comment"));
+        return ApiResult.success(resourceService.review(id, approved, comment, actor(authentication)));
+    }
+
+    /** 发布：审核通过后进入推荐池（需要 resource:publish 权限）。 */
+    @PostMapping("/{id}/publish")
+    @PreAuthorize("hasAuthority('resource:publish')")
+    public ApiResult<ResourceEntity> publish(@PathVariable Long id, Authentication authentication) {
+        return ApiResult.success(resourceService.publish(id, actor(authentication)));
+    }
+
+    private String actor(Authentication authentication) {
+        return authentication == null ? "anonymous" : authentication.getName();
     }
 
     /**

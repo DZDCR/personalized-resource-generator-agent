@@ -14,8 +14,13 @@ public final class AuthViews {
     public record RoleBrief(Long id, String code, String name) {
     }
 
+    /** 学生档案简要信息：管理员/教师切换演示身份时使用。 */
+    public record StudentBrief(Long id, String studentNo, String name) {
+    }
+
     public record UserView(
             Long id,
+            Long studentId,
             String username,
             String displayName,
             String email,

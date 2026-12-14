@@ -63,6 +63,13 @@ public class AuthUser {
     @Column(nullable = false)
     private int tokenVersion;
 
+    /**
+     * 关联的学生档案 id（students.id）。
+     * 登录主体负责认证与授权，学习数据（资源/画像/路径）一律按这个 id 归属。
+     * 管理员等非学生账号为空；需要演示时由前端显式切换学生。
+     */
+    private Long studentId;
+
     private Instant lastLoginAt;
 
     @Column(length = 64)

@@ -28,13 +28,40 @@
 
 - 后端：Java 21 + Spring Boot 3.3 + Spring Security（JWT / Method Security）+ Spring AI + Spring Data JPA + Qdrant + Neo4j + Redis + RabbitMQ
 - 前端：Vue3 + Vite + Pinia + Element Plus + WebSocket（进度推送 + 实时聊天）
-<<<<<<< HEAD
 - 基础设施：MySQL 8.0 / Redis / RabbitMQ / Neo4j / Qdrant（docker-compose 一键启动）
-=======
-- 基础设施：MySQL 8 / Redis / RabbitMQ / Neo4j / Qdrant（docker-compose 一键启动）
->>>>>>> dev-pg-homework
 
 ## 快速开始
+
+### 环境要求（JDK 固定 21）
+
+| 项 | 要求 | 说明 |
+|----|------|------|
+| JDK | **21（必须）** | 虚拟线程是正式特性；且 Lombok 1.18.34 只支持到 21，在 JDK 22+ 上注解处理阶段会直接崩 |
+| Maven | 3.9+ | |
+| Node | 20+ | 仅前端 |
+
+JDK 版本由构建自身把关，不靠自觉：
+
+- 两个 `pom.xml` 都写了 `java.version` / `maven.compiler.release` = 21；
+- `maven-enforcer-plugin` 的 `requireJavaVersion [21,22)` 在 `validate` 阶段先跑，
+  用错 JDK 时输出的是「本项目必须用 JDK 21 构建（当前 Maven 运行在 24+36-3646 上）」这种可操作提示，
+  而不是 Lombok 的异常堆栈；
+- `backend/run.bat`（`run.ps1`）与 `backend/run.sh` 会自己找 JDK 21
+  （依次看 `JAVA_HOME_21_X64`、`JAVA_HOME`、`C:\Program Files\Eclipse Adoptium\jdk-21*`、
+  `~/.jdks/*21*`、`/usr/lib/jvm/*21*` 等），命中即注入 `JAVA_HOME`/`PATH`，
+  找不到则直接报错退出。所以本机默认 `JAVA_HOME` 指向 JDK 24 也不影响脚本启动。
+
+手工执行 `mvn` 时需要自己把 `JAVA_HOME` 指向 JDK 21（脚本以外的命令行 Maven 读的就是它）：
+
+```bat
+:: Windows
+set JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot
+```
+
+```bash
+# macOS / Linux
+export JAVA_HOME=/path/to/jdk-21
+```
 
 ### 准备 MySQL
 
@@ -99,21 +126,16 @@ start-infra.bat
 > 并用端口探测等待就绪（不再靠固定 sleep）。
 > `rustfs` 与 `tusd` 是文件上传的必需项，漏掉会出现「小文件能传、大文件传一半失败」，
 > 且后端日志里查不到任何 tus 记录 —— 因为 tus 由浏览器直连 tusd，不经过后端。
+>
+> **端口冲突**：若本机 6379 已被其他程序占用（例如禅道自带的 Redis），
+> 用 `REDIS_HOST_PORT=6380 docker compose -f docker/docker-compose.yml up -d redis` 换端口，
+> 启动后端时再设置 `SPRING_DATA_REDIS_PORT=6380` 对齐。
 
 ### 方式二：手动启动
 
 ```bash
-<<<<<<< HEAD
 # 1. 启动基础设施（注意包含 rustfs 与 tusd）
-<<<<<<< HEAD
-docker compose -f docker/docker-compose.yml up -d postgres redis rabbitmq neo4j qdrant rustfs tusd
-=======
-# 1. 启动基础设施
-docker compose -f docker/docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant
->>>>>>> RBAC
-=======
 docker compose -f docker/docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant rustfs tusd
->>>>>>> dev-pg-homework
 
 # 2. 配置环境变量
 export OPENAI_API_KEY=sk-xxxx   # 你的 OpenAI 或兼容 API Key
@@ -141,11 +163,7 @@ npm run dev
 
 ### 本地聊天演示（MySQL）
 
-<<<<<<< HEAD
 只想先看聊天功能时，不需要启动 Redis 等基础设施，但需要本地 MySQL：
-=======
-只想先看聊天功能时，不需要启动 MySQL 等基础设施：
->>>>>>> dev-pg-homework
 
 ```bat
 :: Windows
@@ -170,7 +188,9 @@ cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=rbac-demo
 ```
 
-该 profile 使用 **MySQL 8.0** 的 `learning` 库，并排除 Redis/Neo4j/RabbitMQ 自动配置；
+该 profile 使用 **MySQL 8.0** 的 `learning` 库，并排除 Neo4j 自动配置；
+Redis 与 RabbitMQ 仍需可用——限流、任务状态、资源生成消费者等组件硬依赖
+`StringRedisTemplate` / `RabbitTemplate`，排除自动配置会直接启动失败。
 自建角色、用户和约束在后端重启后仍会保留。需要重置时，停止后端后执行
 `DROP DATABASE learning;` 再启动即可重新建库并写入种子数据。
 登录与权限中心接口可直接使用（主应用其余接口仍可能需要完整基础设施）。
@@ -295,7 +315,7 @@ learning-agent-system/
 ## 开发验证
 
 ```bash
-# 后端编译检查（需 JDK 21）
+# 后端编译检查（需 JDK 21；用错版本会在 validate 阶段被 enforcer 拦下）
 cd backend && mvn -q compile
 
 # 前端编译检查

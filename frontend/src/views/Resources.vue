@@ -1,6 +1,5 @@
 <!-- Web应用界面设计 + Web全文检索 -->
 <template>
-<<<<<<< HEAD
   <div class="page">
     <header class="page-header">
       <div>
@@ -41,25 +40,9 @@
         </el-button>
       </form>
     </el-card>
-=======
-    <div>
-        <el-card shadow="never" style="margin-bottom: var(--space-2)">
-            <template #header>
-                多智能体资源生成
-            </template>
-            <div style="display: flex; gap: var(--space-1); align-items: center">
-                <el-input v-model="topic" placeholder="输入学习主题（如：递归算法）" style="width: 300px" />
-                <el-button type="primary" :loading="resourceStore.generating" @click="handleGenerate">
-                    生成全套资源
-                </el-button>
-                <el-button @click="resourceStore.refresh; loadData()">刷新列表</el-button>
-            </div>
-        </el-card>
->>>>>>> feat/update-code
 
-        <WsProgress :taskId="resourceStore.currentTaskId" />
+    <WsProgress :taskId="resourceStore.currentTaskId" />
 
-<<<<<<< HEAD
     <el-card shadow="never">
       <div class="search-head">
         <div>
@@ -190,9 +173,17 @@
 
       <template v-else>
         <ul class="result-list">
-          <li v-for="item in items" :key="item.id" class="result-item">
+          <li
+            v-for="item in items"
+            :key="item.id"
+            class="result-item"
+            :class="{ 'is-new': isNewResource(item.id) }"
+          >
             <div class="result-head">
               <el-tag size="small" :type="tagType(item.type)">{{ typeLabel(item.type) }}</el-tag>
+              <el-tag v-if="isNewResource(item.id)" size="small" type="success" effect="dark">
+                新生成
+              </el-tag>
               <h3 class="result-title search-hit" v-html="item.topicHighlight || escapeHtml(item.topic)" />
             </div>
             <p class="result-snippet" v-html="item.snippet || '暂无正文摘要'" />
@@ -200,6 +191,7 @@
               <span>难度：{{ difficultyLabel(item.difficulty) }}</span>
               <span>创建时间：{{ formatTime(item.createdAt) }}</span>
               <span>相关度：{{ item.score }}</span>
+              <el-button size="small" text type="primary" @click="openResource(item)">打开资源</el-button>
             </div>
           </li>
         </ul>
@@ -211,16 +203,94 @@
         </footer>
       </template>
     </el-card>
+
+    <!-- 资源详情：打开即上报 resource_open，标记完成上报 resource_complete（Kafka 实时推荐的信号来源） -->
+    <el-dialog v-model="detailDialog" :title="detail?.topic || '资源详情'" width="720px">
+      <template v-if="detail">
+        <div class="detail-head">
+          <el-tag size="small" :type="tagType(detail.type)">{{ typeLabel(detail.type) }}</el-tag>
+          <el-tag v-if="detail.difficulty" size="small" effect="plain">
+            难度：{{ difficultyLabel(detail.difficulty) }}
+          </el-tag>
+          <span class="detail-meta">创建于 {{ formatTime(detail.createdAt) }}</span>
+        </div>
+        <!-- 按资源类型渲染：题库用 QuizCard、导图用 MindmapViewer、代码用 CodeBlock -->
+        <template v-if="detail.type === 'QUIZ'">
+          <div v-if="quizItems.length" class="quiz-list">
+            <QuizCard
+              v-for="(item, index) in quizItems"
+              :key="item.id || index"
+              :item="item"
+              :index="index + 1"
+              @submit="(payload) => handleQuizAnswer(index, payload)"
+            />
+          </div>
+          <p v-else class="detail-text">该题库没有题目数据。</p>
+          <div v-if="quizResult" class="quiz-result">
+            <strong>判分结果：{{ quizResult.score }} 分（{{ quizResult.correctCount }}/{{ quizResult.total }}）</strong>
+            <p>{{ quizResult.message }}</p>
+            <ul class="quiz-result-list">
+              <li v-for="item in quizResult.items" :key="item.index" :class="{ wrong: !item.correct }">
+                第 {{ item.index + 1 }} 题：{{ item.correct ? '正确' : '错误' }}
+                <span v-if="!item.correct">（正确答案：{{ item.expected }}）</span>
+                <span class="quiz-judge">{{ item.judge }}</span>
+                <div v-if="item.explanation" class="quiz-explain">{{ item.explanation }}</div>
+              </li>
+            </ul>
+          </div>
+        </template>
+        <MindmapViewer v-else-if="detail.type === 'MINDMAP'" :jsonTree="mindmapTree" />
+        <template v-else-if="detail.type === 'CODE'">
+          <div v-if="codeCases.length" class="code-list">
+            <div v-for="(item, index) in codeCases" :key="index" class="code-case">
+              <p class="code-scene">{{ item.scene || `案例 ${index + 1}` }}</p>
+              <CodeBlock :language="item.language || 'text'" :code="item.code || ''" />
+              <p v-if="item.runExample" class="code-meta">运行示例：{{ item.runExample }}</p>
+              <p v-if="item.variation" class="code-meta">变式：{{ item.variation }}</p>
+            </div>
+          </div>
+          <p v-else class="detail-text">该代码资源没有案例内容。</p>
+        </template>
+        <p v-else class="detail-text">{{ detailText }}</p>
+        <p class="detail-hint">
+          打开与完成都会被投递到 Kafka（learning.event），实时推荐会在下一次行为后重新计算。
+        </p>
+      </template>
+      <StatePanel v-else state="loading" description="正在打开资源…" />
+      <template #footer>
+        <el-button @click="detailDialog = false">关闭</el-button>
+        <el-button
+          v-if="detail?.type === 'QUIZ'"
+          type="primary"
+          :loading="quizSubmitting"
+          :disabled="!allAnswered || Boolean(quizResult)"
+          @click="submitQuizAnswers"
+        >
+          {{ quizResult ? '已提交' : `提交练习（${answeredCount}/${quizItems.length}）` }}
+        </el-button>
+        <el-button type="primary" :disabled="!detail" @click="completeResource">标记为已完成</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { searchResources, suggestResources } from '../api'
+import { ElMessage } from 'element-plus'
+import {
+  getResourceDetail,
+  recordLearningEvent,
+  searchResources,
+  submitQuiz,
+  suggestResources
+} from '../api'
 import { useResourceStore } from '../stores/resourceStore'
 import StatePanel from '../components/StatePanel.vue'
 import WsProgress from '../components/WsProgress.vue'
+import QuizCard from '../components/QuizCard.vue'
+import MindmapViewer from '../components/MindmapViewer.vue'
+import CodeBlock from '../components/CodeBlock.vue'
 
 const resourceStore = useResourceStore()
 const route = useRoute()
@@ -241,6 +311,142 @@ const loading = ref(false)
 const error = ref('')
 const pageIndex = ref(0)
 const cursorStack = ref([null])
+
+const detailDialog = ref(false)
+const detail = ref(null)
+
+/** 资源正文是 JSON；解析失败就原样展示，不能白屏 */
+const detailParsed = computed(() => {
+  const content = detail.value?.contentJson
+  if (!content) return null
+  try {
+    return JSON.parse(content)
+  } catch {
+    return content
+  }
+})
+
+const detailText = computed(() => {
+  const parsed = detailParsed.value
+  if (parsed == null) return '该资源没有正文内容。'
+  if (typeof parsed === 'string') return parsed
+  return parsed.text || parsed.markdown || JSON.stringify(parsed, null, 2)
+})
+
+const quizItems = computed(() => {
+  if (detail.value?.type !== 'QUIZ' || !detailParsed.value || typeof detailParsed.value !== 'object') {
+    return []
+  }
+  return Array.isArray(detailParsed.value.items) ? detailParsed.value.items : []
+})
+
+const mindmapTree = computed(() => {
+  const parsed = detailParsed.value
+  if (!parsed) return ''
+  if (typeof parsed === 'string') return parsed
+  return typeof parsed.jsonTree === 'string' ? parsed.jsonTree : JSON.stringify(parsed)
+})
+
+const codeCases = computed(() => {
+  const parsed = detailParsed.value
+  if (!parsed || typeof parsed !== 'object') return []
+  return Array.isArray(parsed.cases) ? parsed.cases : []
+})
+
+const quizAnswers = ref({})
+const quizResult = ref(null)
+const quizSubmitting = ref(false)
+const quizStartedAt = ref(0)
+const answeredCount = computed(() => Object.keys(quizAnswers.value).length)
+const allAnswered = computed(
+  () => quizItems.value.length > 0 && answeredCount.value === quizItems.value.length
+)
+
+function handleQuizAnswer(index, payload) {
+  quizAnswers.value = { ...quizAnswers.value, [index]: payload }
+}
+
+/** 一次性提交全部答案：判分、落 quiz_records 与画像回写都在后端完成 */
+async function submitQuizAnswers() {
+  if (!detail.value || !allAnswered.value || quizResult.value) return
+  quizSubmitting.value = true
+  try {
+    const durationSec = quizStartedAt.value
+      ? Math.max(1, Math.round((Date.now() - quizStartedAt.value) / 1000))
+      : undefined
+    const res = await submitQuiz({
+      studentId: resourceStore.studentId,
+      resourceId: detail.value.id,
+      answers: quizItems.value.map((_, index) => quizAnswers.value[index]?.answer ?? ''),
+      durationSec
+    })
+    quizResult.value = res.data
+    ElMessage.success(`练习已判分：${res.data.score} 分`)
+    recordLearningEvent(resourceStore.studentId, 'quiz_submit', {
+      resourceId: detail.value.id,
+      topic: detail.value.topic,
+      score: res.data.score
+    }).catch(() => {})
+  } catch (e) {
+    ElMessage.error(e?.userMessage || e?.message || '判分失败，请稍后重试')
+  } finally {
+    quizSubmitting.value = false
+  }
+}
+
+/** 打开资源：拉详情并上报 resource_open（Kafka 学习行为事件） */
+async function openResource(item) {
+  detail.value = null
+  quizAnswers.value = {}
+  quizResult.value = null
+  quizStartedAt.value = 0
+  detailDialog.value = true
+  try {
+    const res = await getResourceDetail(item.id)
+    detail.value = res.data || null
+  } catch {
+    detailDialog.value = false
+    return
+  }
+  if (detail.value?.type === 'QUIZ') {
+    quizStartedAt.value = Date.now()
+  }
+  reportBehaviour('resource_open')
+}
+
+function completeResource() {
+  if (!detail.value) return
+  reportBehaviour('resource_complete')
+  ElMessage.success('已标记完成，实时推荐会按这次行为重新计算')
+  detailDialog.value = false
+}
+
+/**
+ * 上报学习行为。载荷全部取资源表里的真实字段，
+ * 不用前端猜出来的标签去喂兴趣窗口。
+ */
+function reportBehaviour(eventType) {
+  const resource = detail.value
+  if (!resource) return
+  recordLearningEvent(resourceStore.studentId, eventType, {
+    resourceId: resource.id,
+    topic: resource.topic,
+    difficulty: resource.difficulty,
+    resourceType: resource.type,
+    knowledgePoints: knowledgePoints(resource.metaJson)
+  }).catch(() => {})
+}
+
+function knowledgePoints(metaJson) {
+  if (!metaJson) return []
+  try {
+    const parsed = JSON.parse(metaJson)
+    if (Array.isArray(parsed)) return parsed.filter((item) => typeof item === 'string')
+    return Array.isArray(parsed?.knowledgePoints) ? parsed.knowledgePoints : []
+  } catch {
+    return []
+  }
+}
 
 const typeOptions = [
   { value: 'DOC', label: '课程文档' },
@@ -344,6 +550,11 @@ function focusTopicInput() {
   topicInputRef.value?.focus?.()
 }
 
+/** 本次任务新生成的资源：列表里打高亮，方便用户直接定位。 */
+function isNewResource(id) {
+  return resourceStore.newResourceIds.includes(id)
+}
+
 function handleGenerate() {
   if (resourceStore.generating) return
   if (!topic.value.trim()) {
@@ -354,7 +565,12 @@ function handleGenerate() {
   topicError.value = ''
   resourceStore
     .generate(topic.value.trim())
-    .then(() => applySearch(true))
+    // generate 会等到任务进入 DONE 才 resolve，这里再检索就能拿到新资源；
+    // 切到「最新优先」保证新资源在第一页（否则可能被翻页挤到后面看不到）
+    .then(() => {
+      filters.sort = 'latest'
+      applySearch(true)
+    })
     .catch(() => {})
 }
 
@@ -681,6 +897,11 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-md);
 }
 
+.result-item.is-new {
+  border-color: var(--color-success);
+  background: var(--color-success-soft, var(--color-surface));
+}
+
 .result-head {
   display: flex;
   flex-wrap: wrap;
@@ -751,77 +972,94 @@ onBeforeUnmount(() => {
     flex: 1;
   }
 }
+
+/* 资源详情弹窗 */
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+
+.detail-meta {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.detail-text {
+  font-size: var(--text-sm);
+  line-height: 1.9;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detail-hint {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.quiz-list {
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.quiz-result {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+  font-size: var(--text-sm);
+}
+
+.quiz-result-list {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  line-height: 1.8;
+}
+
+.quiz-result-list li.wrong {
+  color: var(--color-danger);
+}
+
+.quiz-judge {
+  margin-left: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.quiz-explain {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.code-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.code-case {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.code-scene {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.code-meta {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: pre-wrap;
+}
 </style>
-=======
-        <!-- 引入封装的状态组件，替换原生v‑loading、el‑empty -->
-        <PageStatus :status="pageStatus" @retry="loadData">
-            <el-table :data="resourceStore.list" stripe>
-                <el-table-column prop="id" label="ID" width="70" />
-                <el-table-column prop="type" label="类型" width="140">
-                    <template #default="{ row }">
-                        <el-tag :type="tagType(row.type)">{{ row.type }}</el-tag>
-                    </template>
-                </el-table-column>
-                <el-table-column prop="topic" label="主题" />
-                <el-table-column prop="difficulty" label="难度" width="100" />
-                <el-table-column label="创建时间" width="180">
-                    <template #default="{ row }">
-                        {{ row.createdAt ? new Date(row.createdAt).toLocaleString() : '-' }}
-                    </template>
-                </el-table-column>
-            </el-table>
-        </PageStatus>
-
-    </div>
-</template>
-
-<script setup>
-    import { ref, watch } from 'vue'
-    import { useResourceStore } from '../stores/resourceStore'
-    import WsProgress from '../components/WsProgress.vue'
-    // 导入全局状态组件
-    import PageStatus from '@/components/PageStatus.vue'
-
-    const resourceStore = useResourceStore()
-    const topic = ref('')
-    // 页面四状态：loading / empty / error / normal
-    const pageStatus = ref('loading')
-
-    function tagType(type) {
-        const map = { DOC: '', MINDMAP: 'success', QUIZ: 'warning', READING: 'info', VIDEO_SCRIPT: 'danger', CODE: 'primary' }
-        return map[type] || ''
-    }
-
-    async function handleGenerate() {
-        if (!topic.value.trim()) return
-        await resourceStore.generate(topic.value)
-        loadData()
-    }
-
-    // 核心：更新页面状态
-    async function loadData() {
-        pageStatus.value = 'loading'
-        try {
-            await resourceStore.refresh()
-            if (resourceStore.list.length === 0) {
-                pageStatus.value = 'empty'
-            } else {
-                pageStatus.value = 'normal'
-            }
-        } catch (err) {
-            console.error('加载资源失败', err)
-            pageStatus.value = 'error'
-        }
-    }
-
-    // 监听列表变化，自动切换状态
-    watch(() => resourceStore.list, () => {
-        if (pageStatus.value !== 'loading') {
-            pageStatus.value = resourceStore.list.length > 0 ? 'normal' : 'empty'
-        }
-    }, { deep: true })
-
-    // 页面初始化加载
-    loadData()
-</script>
->>>>>>> feat/update-code

@@ -22,6 +22,8 @@ import com.example.learning.auth.repository.AuthRoleRepository;
 import com.example.learning.auth.repository.AuthUserRepository;
 import com.example.learning.auth.repository.AuthUserRoleRepository;
 import com.example.learning.auth.service.PasswordService;
+import com.example.learning.entity.StudentEntity;
+import com.example.learning.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -58,6 +60,7 @@ public class AuthDataInitializer implements ApplicationRunner {
     private final AuthIdentityRepository identityRepository;
     private final PasswordService passwordService;
     private final AuthProperties properties;
+    private final StudentRepository studentRepository;
 
     private final Map<String, AuthRole> roles = new HashMap<>();
     private final Map<String, AuthPermission> permissions = new HashMap<>();
@@ -197,10 +200,14 @@ public class AuthDataInitializer implements ApplicationRunner {
                 "ROLE_SYS_ADMIN");
         user("auditor", "Auditor@12345", "安全审计员", "auditor@example.com", "13800000003",
                 "ROLE_SECURITY_AUDITOR");
-        user("student", "Student@12345", "李同学", "student@example.com", "13800000004",
+        AuthUser studentUser = user("student", "Student@12345", "李同学", "student@example.com", "13800000004",
                 "ROLE_STUDENT");
+        studentUser.setStudentId(ensureStudent("demo-001", "李同学"));
+        userRepository.save(studentUser);
         AuthUser ssoUser = user("sso_user", "Sso@12345", "统一身份用户", "sso@example.com", "13800000005",
                 "ROLE_STUDENT");
+        ssoUser.setStudentId(ensureStudent("demo-002", "统一身份用户"));
+        userRepository.save(ssoUser);
 
         AuthIdentity identity = new AuthIdentity();
         identity.setProvider("OIDC-DEMO");
@@ -210,6 +217,18 @@ public class AuthDataInitializer implements ApplicationRunner {
 
         log.info("demo accounts seeded: admin / sysadmin / auditor / student / sso_user");
         log.info("demo credentials are documented in README (development only)");
+    }
+
+    /** 全新库初始化时也给学生账号建一条 students 记录，返回其 id。 */
+    private Long ensureStudent(String studentNo, String name) {
+        return studentRepository.findByStudentNo(studentNo)
+                .map(StudentEntity::getId)
+                .orElseGet(() -> {
+                    StudentEntity student = new StudentEntity();
+                    student.setStudentNo(studentNo);
+                    student.setName(name);
+                    return studentRepository.save(student).getId();
+                });
     }
 
     private AuthUser user(String username, String rawPassword, String displayName,

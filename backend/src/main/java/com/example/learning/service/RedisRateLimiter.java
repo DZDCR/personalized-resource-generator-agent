@@ -35,14 +35,22 @@ public class RedisRateLimiter {
      * @param requestedTokens 本次消耗令牌数
      */
     public RateLimitResult tryAcquire(String key, int capacity, double replenishRate, int requestedTokens) {
-        List<?> result = stringRedisTemplate.execute(
-                tokenBucketScript,
-                List.of(key),
-                String.valueOf(capacity),
-                String.valueOf(replenishRate),
-                String.valueOf(requestedTokens),
-                String.valueOf(System.currentTimeMillis()),
-                String.valueOf(BUCKET_TTL_SECONDS));
+        List<?> result;
+        try {
+            result = stringRedisTemplate.execute(
+                    tokenBucketScript,
+                    List.of(key),
+                    String.valueOf(capacity),
+                    String.valueOf(replenishRate),
+                    String.valueOf(requestedTokens),
+                    String.valueOf(System.currentTimeMillis()),
+                    String.valueOf(BUCKET_TTL_SECONDS));
+        } catch (RuntimeException ex) {
+            // Redis 不可用（未启动、需要密码、网络不通）时放行：
+            // 限流是保护手段，不应成为所有接口 500 的单点故障。
+            log.warn("rate limiter unavailable, request allowed: {}", ex.getMessage());
+            return new RateLimitResult(true, capacity, 0);
+        }
 
         if (result == null || result.size() < 3) {
             // 脚本异常时不阻断业务，记录日志即可（限流是保护手段，不是业务前置条件）

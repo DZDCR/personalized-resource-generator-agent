@@ -190,7 +190,7 @@ public class UserAdminService {
     public UserView toView(AuthUser user) {
         List<RoleBrief> roles = queryService.briefs(queryService.effectiveRoleIds(user.getId()));
         boolean locked = user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now());
-        return new UserView(user.getId(), user.getUsername(), user.getDisplayName(), user.getEmail(),
+        return new UserView(user.getId(), user.getStudentId(), user.getUsername(), user.getDisplayName(), user.getEmail(),
                 user.getPhone(), user.getStatus().name(), locked, user.getFailedAttempts(),
                 user.getLastLoginAt(), user.getLastLoginIp(), user.getCreatedAt(), roles);
     }

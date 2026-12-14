@@ -5,15 +5,9 @@
 
 ## 通用约定
 
-<<<<<<< HEAD
 - 所有表主键 `id BIGINT AUTO_INCREMENT`。
 - 时间字段：`created_at DATETIME(6)`（UTC 存储，展示时转本地）。
 - 扩展数据：JSON 文本存 `LONGTEXT`，由应用层序列化/反序列化。
-=======
-- 所有表主键 `id BIGSERIAL`。
-- 时间字段：`created_at TIMESTAMPTZ`（UTC 存储，展示时转本地）。
-- 扩展数据：JSON 用 `json` 列。
->>>>>>> dev-pg-homework
 - 外键在 Java 侧以逻辑关联（`studentId`）表达，不强制 DB 外键约束（便于分库）。
 
 ## 1. students 学生表
@@ -34,11 +28,7 @@
 |----|------|------|------|
 | id | bigint | PK | |
 | student_id | bigint | Y | 关联 students.id |
-<<<<<<< HEAD
 | profile_json | longtext | Y | 画像全文（6+ 维度，见架构-5） |
-=======
-| profile_json | json | Y | 画像全文（6+ 维度，见架构-5） |
->>>>>>> dev-pg-homework
 | version | int | Y | 版本号，每次更新 +1 |
 | confidence | numeric | Y | 置信度 0~1 |
 | created_at | datetime(6) | Y | |
@@ -54,15 +44,9 @@
 | topic | varchar(128) | Y | 主题 |
 | difficulty | varchar(16) | N | easy/medium/hard |
 | student_id | bigint | N | 归属学生；NULL 为公共资源 |
-<<<<<<< HEAD
 | content_json | longtext | Y | 各类 Agent 结构化产物 |
 | vector_id | varchar(64) | N | Qdrant 向量 id |
 | meta_json | longtext | N | 知识点清单/预估时长等 |
-=======
-| content_json | json | Y | 各类 Agent 结构化产物 |
-| vector_id | varchar(64) | N | Qdrant 向量 id |
-| meta_json | json | N | 知识点清单/预估时长等 |
->>>>>>> dev-pg-homework
 | task_id | varchar(64) | N | 生成任务号（幂等去重） |
 | created_at | datetime(6) | Y | |
 
@@ -73,11 +57,7 @@
 | id | bigint | PK | |
 | student_id | bigint | Y | |
 | target_topic | varchar(128) | N | 目标知识点 |
-<<<<<<< HEAD
 | plan_json | longtext | Y | 路径全量（节点数组） |
-=======
-| plan_json | json | Y | 路径全量（节点数组） |
->>>>>>> dev-pg-homework
 | plan_version | int | N | 方案版本 |
 | status | varchar(32) | N | IN_PROGRESS/COMPLETED/ARCHIVED |
 | created_at / updated_at | datetime(6) | Y | |
@@ -90,11 +70,7 @@
 | path_id | bigint | Y | 关联 learning_paths.id |
 | order_index | int | N | 顺序号 |
 | topic | varchar(128) | N | 知识点 |
-<<<<<<< HEAD
 | resource_ids | longtext | N | 推荐资源 id 数组 |
-=======
-| resource_ids | json | N | 推荐资源 id 数组 |
->>>>>>> dev-pg-homework
 | status | varchar(16) | N | LOCKED/AVAILABLE/DONE |
 | score | numeric | N | 检查点得分 |
 | started_at / finished_at | datetime(6) | N | |
@@ -110,11 +86,7 @@
 | resource_id | bigint | N | 关联 resources.id |
 | topic | varchar(128) | N | 冗余主题，便于统计 |
 | score | numeric | N | 0~100 |
-<<<<<<< HEAD
 | answers_json | longtext | N | 学生答案 |
-=======
-| answers_json | json | N | 学生答案 |
->>>>>>> dev-pg-homework
 | duration_sec | int | N | 用时 |
 | created_at | datetime(6) | Y | |
 
@@ -125,13 +97,8 @@
 | id | bigint | PK | |
 | student_id | bigint | Y | |
 | event_type | varchar(64) | N | 见 API 规范-9 |
-<<<<<<< HEAD
 | payload_json | longtext | N | 事件附属数据（时长、资源id等） |
 | created_at | datetime(6) | Y | |
-=======
-| payload_json | json | N | 事件附属数据（时长、资源id等） |
-| created_at | timestamptz | Y | |
->>>>>>> dev-pg-homework
 
 数据量策略：按月分表（`learning_events_202609`），评估仅查近 30 天。
 
@@ -141,11 +108,7 @@
 |----|------|------|------|
 | id | bigint | PK | |
 | student_id | bigint | Y | |
-<<<<<<< HEAD
 | messages_json | longtext | Y | 对话消息数组 |
-=======
-| messages_json | json | Y | 对话消息数组 |
->>>>>>> dev-pg-homework
 | resolved | boolean | N | 是否已解决 |
 | created_at / updated_at | datetime(6) | Y | |
 
@@ -157,13 +120,8 @@
 | student_id | bigint | Y | |
 | period | varchar(16) | N | 周号，如 2026-W37 |
 | score_total | numeric | N | 综合得分 |
-<<<<<<< HEAD
 | report_json | longtext | N | 维度得分 + LLM 报告 + 调整指令 |
 | created_at | datetime(6) | Y | |
-=======
-| report_json | json | N | 维度得分 + LLM 报告 + 调整指令 |
-| created_at | timestamptz | Y | |
->>>>>>> dev-pg-homework
 
 ## 10. 认证与 RBAC3 表（`auth_*`）
 
@@ -231,3 +189,58 @@
 | path_nodes | idx(path_id, order_index) | 路径顺序读取 |
 | learning_events | idx(student_id, created_at) | 行为统计 |
 | quiz_records | idx(student_id, created_at) | 评分趋势 |
+
+## 12. 运维采样与推荐结果表（V3 迁移）
+
+> 迁移脚本：`backend/src/main/resources/db/migration/V3__ops_metrics_and_recommendation.sql`
+
+### mq_metric_sample 队列指标采样表
+
+一次采样 × 一个队列一行：队列维度是「每队列一条」，所以不能和全局计数混在同一张表。
+
+| 列 | 类型 | 必填 | 说明 |
+|----|------|------|------|
+| id | bigint | PK | |
+| sampled_at | datetime(6) | Y | 采样时刻（UTC） |
+| queue_name | varchar(128) | Y | 主队列 / 重试队列 / DLQ |
+| ready_count | bigint | Y | 积压（待消费）消息数 |
+| unacked_count | bigint | Y | 已投递未确认数；降级路径拿不到记 0 |
+| consumers | int | Y | 在线消费者数 |
+| publish_rate | double | Y | 入队速率（条/秒） |
+| deliver_rate | double | Y | 投递速率（条/秒） |
+| degraded | bit | Y | 该行是否来自降级采集（Management API 不可用） |
+
+索引：`idx_mq_metric_sample_queue_time (queue_name, sampled_at)`，趋势查询按队列 + 时间范围过滤。
+保留策略：默认 72 小时，由采样任务每小时顺带清理。
+
+### mq_task_stat_sample 任务/限流计数快照
+
+一次采样一行；计数是累计值，趋势图用相邻桶相减还原增量。
+
+| 列 | 类型 | 必填 | 说明 |
+|----|------|------|------|
+| id | bigint | PK | |
+| sampled_at | datetime(6) | Y | 采样时刻 |
+| submitted / done / failed | bigint | Y | 任务提交/完成/失败累计数（Redis `task:stat:*`） |
+| allowed / denied | bigint | Y | 限流放行/拒绝累计数（Redis `rl:stat:*`） |
+| bucket_tokens | double | Y | 采样时令牌桶剩余令牌（读时补算，不写回 Redis） |
+| degraded | bit | Y | 任务计数或限流指标缺失时置位 |
+
+索引：`idx_mq_task_stat_sample_time (sampled_at)`。
+
+### recommendation_result 推荐结果明细
+
+Kafka 学习事件重算出的推荐结果。读路径是 Redis `rec:user:{id}`，这张表用于排查「为什么推了这条」。
+
+| 列 | 类型 | 必填 | 说明 |
+|----|------|------|------|
+| id | bigint | PK | |
+| student_id | bigint | Y | 学生 |
+| resource_id | bigint | Y | 命中的资源 |
+| topic / resource_type / difficulty | varchar | N | 资源的主题/类型/难度（冗余，便于直接排查） |
+| score | double | Y | 召回得分（0~1 加权和） |
+| reason | varchar(512) | N | 命中信号，如「主题「递归算法」 · 难度 easy」 |
+| trigger_event | varchar(64) | N | 触发重算的事件，如 `kafka:resource_open` |
+| created_at | datetime(6) | Y | 生成时间 |
+
+索引：`idx_recommendation_student_time (student_id, created_at)`；明细按 `app.recommendation.result-retention-days`（默认 7 天）滚动清理。

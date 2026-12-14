@@ -1,6 +1,8 @@
 package com.example.learning.auth;
 
 import com.example.learning.common.GlobalExceptionHandler;
+import com.example.learning.entity.StudentEntity;
+import com.example.learning.repository.StudentRepository;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.context.annotation.Import;
@@ -20,8 +22,12 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
                 "org.springframework.boot.autoconfigure.data.neo4j.Neo4jRepositoriesAutoConfiguration",
                 "org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration"
         })
-@EnableJpaRepositories(basePackages = "com.example.learning.auth.repository")
-@EntityScan(basePackages = "com.example.learning.auth.entity")
+// AuthDataInitializer / AuthService 依赖 students 表的 StudentRepository，
+// 测试引导类只扫描 auth 包时需显式补上这个 repository 与其 entity。
+@EnableJpaRepositories(basePackages = "com.example.learning.auth.repository",
+        basePackageClasses = StudentRepository.class)
+@EntityScan(basePackages = "com.example.learning.auth.entity",
+        basePackageClasses = StudentEntity.class)
 @Import(GlobalExceptionHandler.class)
 @Profile("test")
 public class AuthTestApplication {

@@ -1,14 +1,11 @@
 package com.example.learning.service;
 
-<<<<<<< HEAD
 import com.example.learning.agent.ChatAgent;
 import com.example.learning.agent.ProfileAgent;
 import com.example.learning.agent.ProfileAgent.ProfileUpdate;
 import com.example.learning.agent.TutorAgent;
 import com.example.learning.agent.TutorAgent.TutorAnswer;
-=======
 import com.example.learning.logging.core.LogText;
->>>>>>> feat/logging-framework
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -48,15 +45,9 @@ public class ChatService {
 
     public Map<String, Object> handleDialogue(Long studentId, String message, String mode) {
         String profileJson = profileService.getProfileJson(studentId);
-<<<<<<< HEAD
-        boolean profileMature = !"{}".equals(profileJson);
         // 操作日志记下消息摘要，便于事后还原「学生问了什么、走到了哪条分支」
         log.info("对话请求 studentId={} 模式={} 消息=\"{}\"",
-                studentId, profileMature ? "TUTORING" : "PROFILE_BUILDING", LogText.brief(message));
-
-        if (!profileMature) {
-            // TODO: 调用 ProfileAgent.extract，应用画像更新，返回 replyToStudent
-=======
+                studentId, "PROFILE".equalsIgnoreCase(mode) ? "PROFILE" : "CHAT", LogText.brief(message));
 
         if ("PROFILE".equalsIgnoreCase(mode)) {
             if (!profileService.isProfileComplete(studentId)) {
@@ -107,7 +98,6 @@ public class ChatService {
         Optional<ProfileUpdate> extracted = profileAgent.extract(profileJson, message);
         if (extracted.isEmpty()) {
             log.warn("profile extraction failed for student {}", studentId);
->>>>>>> big-screen
             return Map.of(
                     "mode", "PROFILE_BUILDING",
                     "reply", "我暂时没理解你的回答，可以再具体说说你的专业、年级或学习目标吗？"

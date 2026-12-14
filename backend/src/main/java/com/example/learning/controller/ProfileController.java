@@ -2,6 +2,7 @@ package com.example.learning.controller;
 
 import com.example.learning.common.ApiResult;
 import com.example.learning.service.ProfileService;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,8 +16,9 @@ public class ProfileController {
 
     private final ProfileService profileService;
 
+    /** 返回最新版本画像（含 meta.version / meta.confidence / meta.difficulty_level）。 */
     @GetMapping("/{studentId}")
-    public ApiResult<String> get(@PathVariable Long studentId) {
-        return ApiResult.success(profileService.getProfileJson(studentId));
+    public ApiResult<JsonNode> get(@PathVariable Long studentId) {
+        return ApiResult.success(profileService.getProfile(studentId));
     }
 }

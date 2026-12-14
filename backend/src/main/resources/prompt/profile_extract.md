@@ -25,9 +25,14 @@
 严格输出 JSON：
 {
   "replyToStudent": "给学生的问题或寒暄",
-  "updatePath": "dimensions.cognitive_style.primary",
-  "updateValue": "visual",
+  "updatePath": "dimensions.basic_info",
+  "updateValue": {"major": "计算机", "grade": "大二"},
   "confidenceDelta": 0.05,
   "dialogueDone": false,
   "nextIntent": "probe_knowledge_base"
 }
+
+注意：
+- updateValue 必须是 JSON 值（对象 / 字符串 / 数字），不要返回被转义成字符串的 JSON。
+- updatePath 指向具体字段或维度，一次只更新一个维度，禁止把整份画像塞进 updateValue。
+- 只抽取学生最新回复中明确出现的信息；没有新信息时 updatePath 与 updateValue 返回 null。

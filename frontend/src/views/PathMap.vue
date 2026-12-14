@@ -60,7 +60,7 @@
         </template>
       </StatePanel>
       <template v-else>
-        <PathTimeline :steps="normalizedSteps" />
+        <PathTimeline :steps="normalizedSteps" @node-done="handleNodeDone" />
         <p v-if="totalMinutes" class="total-time">
           预估总时长：<strong>{{ totalMinutes }}</strong> 分钟
         </p>
@@ -70,7 +70,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { usePathStore } from '../stores/pathStore'
 import PathTimeline from '../components/PathTimeline.vue'
 import StatePanel from '../components/StatePanel.vue'
@@ -103,6 +104,17 @@ function handleGenerate() {
 function focusTarget() {
   document.getElementById('path-target')?.focus()
 }
+
+async function handleNodeDone(step) {
+  try {
+    await pathStore.completeNode(step)
+    ElMessage.success(`节点「${step.topic}」已完成`)
+  } catch (e) {
+    ElMessage.error(e?.userMessage || e?.message || '节点完成失败')
+  }
+}
+
+onMounted(() => pathStore.loadCurrent())
 </script>
 
 <style scoped>

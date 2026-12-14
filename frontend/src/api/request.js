@@ -57,7 +57,6 @@ request.interceptors.response.use(
     }
     return body
   },
-<<<<<<< HEAD
   async (error) => {
     const config = error.config || {}
     const response = error.response
@@ -76,22 +75,17 @@ request.interceptors.response.use(
       }
     }
 
-    const message = body?.message || error.message || '网络错误'
+    const message =
+      error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+        ? '请求超时，请稍后重试'
+        : !response
+          ? '网络连接失败，请确认后端服务已启动'
+          : body?.message || `请求失败（${response.status}）`
     if (!config.silent && response?.status !== 401) {
       ElMessage.error(message)
     }
     error.message = message
-=======
-  (error) => {
-    const message =
-      error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
-        ? '请求超时，请稍后重试'
-        : !error.response
-          ? '网络连接失败，请确认后端服务已启动'
-          : error.response.data?.message || `请求失败（${error.response.status}）`
-    ElMessage.error(message)
     error.userMessage = message
->>>>>>> dev-pg-homework
     return Promise.reject(error)
   }
 )

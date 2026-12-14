@@ -59,10 +59,6 @@ public class Orchestrator {
         return new GenerateTaskResponse(taskId, "RUNNING", "资源生成已提交");
     }
 
-<<<<<<< HEAD
-    private List<AgentMessage> run(String taskId, ResourceGenerateRequest req) {
-        long startNanos = System.nanoTime();
-=======
     /**
      * 执行一次完整的资源生成流程。
      *
@@ -70,7 +66,7 @@ public class Orchestrator {
      * 这里只负责纯粹的编排逻辑。
      */
     public List<AgentMessage> runTask(String taskId, ResourceGenerateRequest req) {
->>>>>>> big-screen
+        long startNanos = System.nanoTime();
         List<AgentMessage> progress = new ArrayList<>();
         String topic = req.topic();
         Long studentId = Long.parseLong(req.studentId());

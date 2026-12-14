@@ -28,7 +28,7 @@
             </el-button>
           </div>
         </el-form-item>
-        <div v-if="debugCode" class="debug">开发模式验证码：<b>{{ debugCode }}</b></div>
+        <div v-if="debugCode" class="debug">本地验证码（未接入真实邮件网关）：<b>{{ debugCode }}</b></div>
 
         <el-form-item label="手机号（可选）">
           <el-input v-model="form.phone" size="large" maxlength="11" placeholder="用于短信登录/找回密码" />

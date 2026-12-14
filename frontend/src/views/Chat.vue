@@ -11,17 +11,34 @@
       <template #header>学习画像</template>
       <form class="profile-form" @submit.prevent="handleLoadProfile">
         <div class="field">
-          <label class="form-label required" for="student-id">学号</label>
-          <el-input
+          <label class="form-label required" for="student-id">当前学生</label>
+          <el-select
+            v-if="auth.canSwitchStudent"
             id="student-id"
-            v-model="chatStore.studentId"
-            inputmode="numeric"
-            maxlength="20"
-            placeholder="例如：1"
-            :class="{ 'is-invalid': studentIdError }"
-            @input="studentIdError = ''"
+            :model-value="auth.demoStudentId"
+            placeholder="选择演示学生"
+            @change="handleDemoChange"
+          >
+            <el-option
+              value=""
+              :label="`我的身份（#${auth.user?.studentId ?? '-'}）`"
+            />
+            <el-option
+              v-for="student in demoStudents"
+              :key="student.id"
+              :value="String(student.id)"
+              :label="`${student.name || student.studentNo}（#${student.id}）`"
+            />
+          </el-select>
+          <el-input
+            v-else
+            id="student-id"
+            :model-value="auth.studentId || '未绑定学生档案'"
+            readonly
           />
-          <p v-if="studentIdError" class="form-error" role="alert">{{ studentIdError }}</p>
+          <p v-if="auth.canSwitchStudent" class="form-hint">
+            管理员/教师切换后，资源、画像、评估、路径、推荐都会按该学生读取。
+          </p>
         </div>
         <el-button
           type="primary"
@@ -32,7 +49,8 @@
           加载画像
         </el-button>
         <el-tag v-if="chatStore.profile" type="success">
-          画像已加载 v{{ chatStore.profile?.meta?.version ?? '-' }}
+          画像已加载 v{{ chatStore.profile?.meta?.version ?? '-' }} ·
+          置信度 {{ chatStore.profile?.meta?.confidence ?? 0 }}
         </el-tag>
       </form>
       <div v-if="chatStore.profileError" class="inline-error" role="alert">
@@ -104,23 +122,42 @@
 </template>
 
 <script setup>
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
+import { getDemoStudents } from '../api/auth'
+import { useAuthStore } from '../stores/authStore'
 import { useChatStore } from '../stores/chatStore'
 
+const auth = useAuthStore()
 const chatStore = useChatStore()
 const input = ref('')
 const inputError = ref('')
-const studentIdError = ref('')
 const messageListRef = ref(null)
+const demoStudents = ref([])
 
 function handleLoadProfile() {
-  if (!/^\d+$/.test(String(chatStore.studentId).trim())) {
-    studentIdError.value = '学号必须是数字'
-    return
-  }
-  studentIdError.value = ''
   chatStore.loadProfile()
 }
+
+async function handleDemoChange(value) {
+  auth.setDemoStudent(value)
+  chatStore.messages = []
+  await chatStore.loadProfile()
+}
+
+async function loadDemoStudents() {
+  if (!auth.canSwitchStudent) return
+  try {
+    const res = await getDemoStudents()
+    demoStudents.value = res.data || []
+  } catch {
+    demoStudents.value = []
+  }
+}
+
+onMounted(async () => {
+  if (auth.studentId) await chatStore.loadProfile()
+  await loadDemoStudents()
+})
 
 function handleSend() {
   const text = input.value.trim()
