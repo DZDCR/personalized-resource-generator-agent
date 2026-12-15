@@ -1,5 +1,7 @@
 package com.example.learning.config;
 
+import com.example.learning.auth.security.ClientInfo;
+import com.example.learning.auth.service.AuthAuditService;
 import com.example.learning.common.BizException;
 import com.example.learning.dto.im.MessageDto;
 import com.example.learning.service.ImRealtimeService;
@@ -36,6 +38,8 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
     private final ImRealtimeService realtimeService;
     private final ImSessionRegistry sessionRegistry;
     private final ObjectMapper objectMapper;
+    /** 聊天走 WebSocket，不经过 MVC 拦截器，操作日志在这里补记。 */
+    private final AuthAuditService auditService;
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
@@ -63,10 +67,11 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
         }
 
         String requestId = null;
+        String type = "";
         try {
             JsonNode root = objectMapper.readTree(message.getPayload());
             requestId = root.path("requestId").asText(null);
-            String type = root.path("type").asText("");
+            type = root.path("type").asText("");
             JsonNode payload = root.path("payload");
 
             switch (type) {
@@ -82,11 +87,50 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
                         realtimeService.error(requestId, 400, "未知消息类型: " + type));
             }
         } catch (BizException e) {
+            recordFailure(userId, type, session, e.getMessage());
             sessionRegistry.sendToSession(session, realtimeService.error(requestId, e.getCode(), e.getMessage()));
         } catch (Exception e) {
             log.warn("im ws handle failed user={} session={}", userId, session.getId(), e);
+            recordFailure(userId, type, session, e.getClass().getSimpleName());
             sessionRegistry.sendToSession(session, realtimeService.error(requestId, 500, "消息处理失败"));
         }
+    }
+
+    /** 失败的聊天动作也要留痕，否则审计里只剩成功记录，看不出问题。 */
+    private void recordFailure(Long userId, String type, WebSocketSession session, String reason) {
+        if ("message.send".equals(type)) {
+            record(userId, "IM_SEND", false, session, "发送聊天消息失败：" + reason);
+        } else if ("message.read".equals(type)) {
+            record(userId, "IM_READ", false, session, "标记会话已读失败：" + reason);
+        }
+    }
+
+    /** 写一条操作审计。WebSocket 没有 HttpServletRequest，用握手头还原来源。 */
+    private void record(Long userId, String eventType, boolean success, WebSocketSession session, String detail) {
+        try {
+            auditService.record(eventType, "student#" + userId, null, success, clientOf(session), detail);
+        } catch (Exception e) {
+            // 审计失败不能影响聊天本身
+            log.warn("im ws audit failed event={} user={}", eventType, userId, e);
+        }
+    }
+
+    private ClientInfo clientOf(WebSocketSession session) {
+        var headers = session.getHandshakeHeaders();
+        String ip = headers.getFirst("X-Forwarded-For");
+        if (ip == null || ip.isBlank()) {
+            ip = headers.getFirst("X-Real-IP");
+        }
+        if (ip == null || ip.isBlank()) {
+            var address = session.getRemoteAddress();
+            ip = address == null ? "unknown" : address.getAddress().getHostAddress();
+        }
+        if (ip != null && ip.contains(",")) {
+            ip = ip.substring(0, ip.indexOf(',')).trim();
+        }
+        String ua = headers.getFirst("User-Agent");
+        return new ClientInfo(ip == null || ip.isBlank() ? "unknown" : ip,
+                ua == null || ua.isBlank() ? "unknown" : ua);
     }
 
     /**
@@ -102,6 +146,9 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
         }
         MessageDto dto = realtimeService.sendAndBroadcast(
                 conversationId, userId, clientMsgId, content, session.getId());
+        record(userId, "IM_SEND", true, session,
+                String.format("发送聊天消息（会话 %d，WebSocket，%d 字）",
+                        conversationId, content == null ? 0 : content.length()));
         sessionRegistry.sendToSession(session,
                 realtimeService.frame("message.ack", requestId, dto));
     }
@@ -118,6 +165,8 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
         }
         long unread = imService.markRead(conversationId, userId, seq);
         realtimeService.broadcastRead(conversationId, userId, seq, unread, session.getId());
+        record(userId, "IM_READ", true, session,
+                String.format("标记会话已读（会话 %d，读至 %d，WebSocket）", conversationId, seq));
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("conversationId", conversationId);

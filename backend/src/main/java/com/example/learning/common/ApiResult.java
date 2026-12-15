@@ -37,4 +37,9 @@ public class ApiResult<T> {
     public static <T> ApiResult<T> error(String message) {
         return new ApiResult<>(500, message, null);
     }
+
+    /** 带结构化数据的失败响应：登录时「需要选择激活角色」等场景由前端直接消费 data。 */
+    public static <T> ApiResult<T> error(int code, String message, T data) {
+        return new ApiResult<>(code, message, data);
+    }
 }
