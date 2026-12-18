@@ -147,6 +147,31 @@ export function getLogLevels() {
   return request.get('/logs/demo/levels')
 }
 
+/** 日志目录下可查看的落盘文件（logback 的 system.log / error.log + 自研框架的 app-*.log） */
+export function listLogFiles() {
+  return request.get('/logs/files')
+}
+
+/** 读取某个日志文件尾部内容，可按最低级别与关键字过滤 */
+export function readLogFile(name, params) {
+  return request.get(`/logs/files/${encodeURIComponent(name)}`, { params })
+}
+
+/** 持久化操作日志（AOP 切面写入 sys_operation_log） */
+export function queryOperationLogs(params) {
+  return request.get('/operation-logs', { params })
+}
+
+/** 数据变更日志（记录变更前后字段，可按日志恢复） */
+export function queryDataChanges(params) {
+  return request.get('/data-changes', { params })
+}
+
+/** 按变更日志把记录恢复为变更前的值 */
+export function restoreDataChange(id) {
+  return request.post(`/data-changes/${id}/restore`)
+}
+
 // ---------------------------------------------------------------------------
 // 学习行为埋点（写入 learning_events，同时投递 Kafka 供实时推荐消费）
 // ---------------------------------------------------------------------------

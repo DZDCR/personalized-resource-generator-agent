@@ -1,6 +1,7 @@
 package com.example.learning.controller;
 
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.aop.OperationLog;
 import com.example.learning.service.TutorService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -20,6 +21,7 @@ public class TutorController {
     private final TutorService tutorService;
 
     @PostMapping("/ask")
+    @OperationLog(module = "智能辅导", action = "提问")
     public ApiResult<Map<String, Object>> ask(
             @RequestParam @NotNull Long studentId,
             @RequestParam @NotBlank String question) {

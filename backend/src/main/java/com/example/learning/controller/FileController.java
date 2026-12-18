@@ -1,6 +1,7 @@
 package com.example.learning.controller;
 
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.aop.OperationLog;
 import com.example.learning.common.BizException;
 import com.example.learning.dto.request.ChunkInitRequest;
 import com.example.learning.dto.response.ChunkInitResponse;
@@ -39,6 +40,7 @@ public class FileController {
 
     /** 小文件批量上传：一次请求提交多个文件。 */
     @PostMapping("/batch")
+    @OperationLog(module = "文件管理", action = "批量上传小文件")
     public ApiResult<List<FileUploadResponse>> batchUpload(
             @RequestParam("files") MultipartFile[] files,
             @RequestParam(required = false) Long ownerId) {
@@ -47,12 +49,14 @@ public class FileController {
 
     /** 初始化分片上传；返回 fileKey 与已上传分片（支持秒传/续传）。 */
     @PostMapping("/chunk/init")
+    @OperationLog(module = "文件管理", action = "初始化分片上传")
     public ApiResult<ChunkInitResponse> initChunkUpload(@Valid @RequestBody ChunkInitRequest request) {
         return ApiResult.success(fileStorageService.initChunkUpload(request));
     }
 
     /** 上传单个分片。 */
     @PostMapping("/chunk/{fileKey}/{chunkIndex}")
+    @OperationLog(module = "文件管理", action = "上传分片")
     public ApiResult<ChunkStatusResponse> uploadChunk(@PathVariable String fileKey,
                                                       @PathVariable int chunkIndex,
                                                       @RequestParam("chunk") MultipartFile chunk) {
@@ -67,6 +71,7 @@ public class FileController {
 
     /** 手动触发后台重组（全部分片到齐后会自动触发，此接口用于客户端兜底）。 */
     @PostMapping("/chunk/{fileKey}/merge")
+    @OperationLog(module = "文件管理", action = "合并分片")
     public ApiResult<ChunkStatusResponse> merge(@PathVariable String fileKey) {
         return ApiResult.success(fileStorageService.merge(fileKey));
     }

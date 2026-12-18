@@ -148,8 +148,146 @@
         <el-button size="small" @click="burst(2000)">压测 2000 条</el-button>
       </div>
       <div class="hint">
-        日志同时输出到：控制台、<code>backend/data/logs/app-yyyy-MM-dd.log</code>、下方内存缓冲（页面）。
-        级别不满足的日志连参数都不会被拼接，开销接近于零。
+        实时日志同时输出到：控制台、自研框架文件 <code>backend/data/logs/app-yyyy-MM-dd.log</code> 与页面内存缓冲。
+        SLF4J / @Slf4j 日志经 logback 输出到 <code>system.log</code>（全量）与 <code>error.log</code>（仅 ERROR，含堆栈），格式统一带 traceId。
+      </div>
+    </el-card>
+
+    <!-- 历史日志文件：内存缓冲重启即失，这里直接查落盘文件 -->
+    <el-card shadow="never" :body-style="{ padding: '16px' }">
+      <template #header>
+        <div class="panel-head">
+          <span>历史日志文件（logback 的 system.log / error.log 与自研框架的 app-*.log，落盘可追溯）</span>
+          <el-button size="small" :loading="fileLoading" @click="loadLogFiles">刷新文件列表</el-button>
+        </div>
+      </template>
+      <div class="toolbar" style="margin-bottom: 10px">
+        <el-select v-model="fileFilter.name" size="small" placeholder="选择日志文件" style="width: 240px" @change="readSelectedFile">
+          <el-option v-for="f in logFiles" :key="f.name" :label="`${f.name}（${formatSize(f.size)}）`" :value="f.name" />
+        </el-select>
+        <el-select v-model="fileFilter.level" size="small" clearable placeholder="全部级别" style="width: 120px">
+          <el-option v-for="lv in LEVELS" :key="lv" :label="lv + ' 及以上'" :value="lv" />
+        </el-select>
+        <el-input
+          v-model="fileFilter.keyword"
+          size="small"
+          clearable
+          placeholder="文件内关键字，如 traceId / 异常类名"
+          style="width: 250px"
+          @keyup.enter="readSelectedFile"
+        />
+        <el-button size="small" type="primary" plain :loading="fileLoading" @click="readSelectedFile">读取文件</el-button>
+        <span v-if="fileResult" class="meta-inline">
+          共 {{ fileResult.totalRecords }} 条记录，命中 {{ fileResult.matched }} 条，显示最后 {{ fileResult.items.length }} 条
+        </span>
+      </div>
+      <pre v-if="fileResult && fileResult.items.length" class="file-log">{{ fileResult.items.join('\n\n') }}</pre>
+      <div v-else class="empty file-empty">{{ fileResult ? '没有匹配的记录' : '选择日志文件后点击「读取文件」' }}</div>
+    </el-card>
+
+    <!-- 持久化操作日志：AOP 切面写入数据库 -->
+    <el-card shadow="never" :body-style="{ padding: '16px' }">
+      <template #header>
+        <div class="panel-head">
+          <span>持久化操作日志（AOP 切面写入 sys_operation_log，重启后仍可查询）</span>
+          <el-button size="small" :loading="opLoading" @click="loadOperationLogs">刷新</el-button>
+        </div>
+      </template>
+      <div class="toolbar" style="margin-bottom: 10px">
+        <el-input v-model="opFilter.keyword" size="small" clearable placeholder="关键字：动作 / URI / traceId / 参数" style="width: 240px" @keyup.enter="reloadOperationLogs" />
+        <el-input v-model="opFilter.username" size="small" clearable placeholder="操作人" style="width: 120px" @keyup.enter="reloadOperationLogs" />
+        <el-input v-model="opFilter.module" size="small" clearable placeholder="模块，如 资源管理" style="width: 150px" @keyup.enter="reloadOperationLogs" />
+        <el-select v-model="opFilter.success" size="small" clearable placeholder="全部结果" style="width: 110px">
+          <el-option label="成功" :value="true" />
+          <el-option label="失败" :value="false" />
+        </el-select>
+        <el-button size="small" type="primary" plain @click="reloadOperationLogs">查询</el-button>
+      </div>
+      <el-table :data="operationLogs" size="small" max-height="300" empty-text="暂无操作日志：调用任意写接口（如审核 / 发布资源）后由切面自动记录">
+        <el-table-column label="时间" width="165">
+          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column prop="username" label="操作人" width="100" />
+        <el-table-column prop="module" label="模块" width="100" />
+        <el-table-column prop="action" label="动作" width="150" show-overflow-tooltip />
+        <el-table-column label="请求" min-width="210" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.httpMethod }} {{ row.requestUri }}</template>
+        </el-table-column>
+        <el-table-column label="结果" width="76">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.success ? 'success' : 'danger'">{{ row.success ? '成功' : '失败' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="costMs" label="耗时(ms)" width="90" />
+        <el-table-column label="traceId" width="120">
+          <template #default="{ row }">
+            <span v-if="row.traceId" class="trace" title="点击在上方实时日志中筛选该 traceId" @click="filter.keyword = row.traceId">{{ row.traceId }}</span>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="meta" style="margin-top: 8px">
+        <span>共 {{ opTotal }} 条</span>
+        <el-pagination
+          size="small"
+          layout="prev, pager, next"
+          :total="opTotal"
+          :page-size="opPage.size"
+          :current-page="opPage.page + 1"
+          @current-change="onOpPageChange"
+        />
+      </div>
+    </el-card>
+
+    <!-- 数据变更日志与恢复 -->
+    <el-card shadow="never" :body-style="{ padding: '16px' }">
+      <template #header>
+        <div class="panel-head">
+          <span>数据变更日志与恢复（记录变更前后字段，可按日志把记录恢复到变更前）</span>
+          <el-button size="small" :loading="changeLoading" @click="loadDataChanges">刷新</el-button>
+        </div>
+      </template>
+      <el-table :data="dataChanges" size="small" max-height="300" empty-text="暂无数据变更：审核 / 发布资源、启停用户后自动记录">
+        <el-table-column label="时间" width="165">
+          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column prop="tableName" label="表" width="105" />
+        <el-table-column prop="rowId" label="行 ID" width="70" />
+        <el-table-column prop="summary" label="变更摘要" min-width="190" show-overflow-tooltip />
+        <el-table-column prop="operator" label="操作人" width="95" />
+        <el-table-column label="变更前 → 变更后" min-width="230">
+          <template #default="{ row }">
+            <span class="diff">{{ row.beforeJson }} → {{ row.afterJson }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="82">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.restored ? 'info' : 'warning'">{{ row.restored ? '已恢复' : '可恢复' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="92">
+          <template #default="{ row }">
+            <el-button
+              size="small"
+              type="warning"
+              plain
+              :disabled="row.restored"
+              :loading="restoringId === row.id"
+              @click="restoreChange(row)"
+            >恢复</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="meta" style="margin-top: 8px">
+        <span>共 {{ changeTotal }} 条</span>
+        <el-pagination
+          size="small"
+          layout="prev, pager, next"
+          :total="changeTotal"
+          :page-size="changePage.size"
+          :current-page="changePage.page + 1"
+          @current-change="onChangePageChange"
+        />
       </div>
     </el-card>
     </div>
@@ -158,12 +296,17 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   burstDemoLogs,
   clearLogs,
   getLogStats,
+  listLogFiles,
+  queryDataChanges,
   queryLogs,
+  queryOperationLogs,
+  readLogFile,
+  restoreDataChange,
   runDemoScenario,
   throwDemoException,
   writeDemoLog
@@ -197,6 +340,26 @@ const consoleRef = ref(null)
 
 const filter = reactive({ channel: '', level: '', keyword: '', logger: '' })
 const demo = reactive({ level: 'INFO', message: '演示日志：学生 {} 打开了资源 {}' })
+
+// 历史日志文件
+const logFiles = ref([])
+const fileLoading = ref(false)
+const fileResult = ref(null)
+const fileFilter = reactive({ name: '', level: '', keyword: '' })
+
+// 持久化操作日志（AOP 写入）
+const operationLogs = ref([])
+const opTotal = ref(0)
+const opLoading = ref(false)
+const opPage = reactive({ page: 0, size: 8 })
+const opFilter = reactive({ keyword: '', username: '', module: '', success: '' })
+
+// 数据变更日志与恢复
+const dataChanges = ref([])
+const changeTotal = ref(0)
+const changeLoading = ref(false)
+const restoringId = ref(null)
+const changePage = reactive({ page: 0, size: 8 })
 
 let eventSource = null
 let statsTimer = null
@@ -409,12 +572,142 @@ async function burst(count) {
 }
 
 // ---------------------------------------------------------------------------
+// 历史日志文件 / 操作日志 / 数据变更恢复
+// ---------------------------------------------------------------------------
+
+function cleanParams(obj) {
+  const result = {}
+  Object.entries(obj).forEach(([key, value]) => {
+    if (value !== '' && value !== null && value !== undefined) result[key] = value
+  })
+  return result
+}
+
+function formatDateTime(value) {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} `
+    + `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+function formatSize(bytes) {
+  if (bytes === null || bytes === undefined) return '-'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+async function loadLogFiles() {
+  fileLoading.value = true
+  try {
+    const res = await listLogFiles()
+    logFiles.value = res.data || []
+    if (!fileFilter.name && logFiles.value.length) {
+      fileFilter.name = logFiles.value[0].name
+      await readSelectedFile()
+    }
+  } catch {
+    // 后端未启动时静默，不影响实时日志区域
+  } finally {
+    fileLoading.value = false
+  }
+}
+
+async function readSelectedFile() {
+  if (!fileFilter.name) {
+    fileResult.value = null
+    return
+  }
+  fileLoading.value = true
+  try {
+    const params = { limit: 300 }
+    if (fileFilter.level) params.level = fileFilter.level
+    if (fileFilter.keyword.trim()) params.keyword = fileFilter.keyword.trim()
+    const res = await readLogFile(fileFilter.name, params)
+    fileResult.value = res.data || null
+  } catch {
+    fileResult.value = null
+  } finally {
+    fileLoading.value = false
+  }
+}
+
+async function loadOperationLogs() {
+  opLoading.value = true
+  try {
+    const res = await queryOperationLogs(cleanParams({ ...opFilter, page: opPage.page, size: opPage.size }))
+    operationLogs.value = res.data?.items || []
+    opTotal.value = res.data?.total || 0
+  } catch {
+    // 数据库不可用时保持上一份结果
+  } finally {
+    opLoading.value = false
+  }
+}
+
+function reloadOperationLogs() {
+  opPage.page = 0
+  loadOperationLogs()
+}
+
+function onOpPageChange(page) {
+  opPage.page = page - 1
+  loadOperationLogs()
+}
+
+async function loadDataChanges() {
+  changeLoading.value = true
+  try {
+    const res = await queryDataChanges(cleanParams({ page: changePage.page, size: changePage.size }))
+    dataChanges.value = res.data?.items || []
+    changeTotal.value = res.data?.total || 0
+  } catch {
+    // 同上
+  } finally {
+    changeLoading.value = false
+  }
+}
+
+function onChangePageChange(page) {
+  changePage.page = page - 1
+  loadDataChanges()
+}
+
+async function restoreChange(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定按变更日志 #${row.id} 把 ${row.tableName} 第 ${row.rowId} 行恢复为变更前的值吗？`,
+      '根据日志恢复数据',
+      { type: 'warning', confirmButtonText: '确认恢复', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  restoringId.value = row.id
+  try {
+    const res = await restoreDataChange(row.id)
+    const fields = JSON.stringify(res.data?.restoredFields || {})
+    ElMessage.success(`已把 ${res.data?.tableName} #${res.data?.rowId} 恢复为 ${fields}`)
+    await loadDataChanges()
+  } catch {
+    // 失败提示由 axios 拦截器统一弹出
+  } finally {
+    restoringId.value = null
+  }
+}
+
+// ---------------------------------------------------------------------------
 
 onMounted(async () => {
   // 先连实时流再拉历史：两段用 seq 去重，避免中间漏掉日志
   connect()
   await reload()
   await loadStats()
+  loadLogFiles()
+  loadOperationLogs()
+  loadDataChanges()
   statsTimer = setInterval(loadStats, 3000)
 })
 
@@ -664,5 +957,43 @@ onBeforeUnmount(() => {
   padding: 4px 8px;
   border-radius: 3px;
   color: var(--log-chip-text);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.meta-inline {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.file-log {
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.6;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.file-empty {
+  padding: 16px;
+}
+
+.diff {
+  font-size: var(--text-xs);
+  color: var(--color-text-regular, var(--el-text-color-regular));
+  word-break: break-all;
 }
 </style>

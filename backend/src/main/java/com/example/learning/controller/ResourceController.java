@@ -2,6 +2,7 @@ package com.example.learning.controller;
 
 import com.example.learning.agent.Orchestrator;
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.aop.OperationLog;
 import com.example.learning.dto.request.ResourceGenerateRequest;
 import com.example.learning.dto.response.GenerateTaskResponse;
 import com.example.learning.dto.response.ResourceSearchResponse;
@@ -41,6 +42,7 @@ public class ResourceController {
      * 接口只做入队，立即返回 taskId，前端通过 WebSocket 获取进度。
      */
     @PostMapping("/generate")
+    @OperationLog(module = "资源管理", action = "提交资源生成任务")
     public ApiResult<GenerateTaskResponse> generate(@Valid @RequestBody ResourceGenerateRequest request) {
         return ApiResult.success(taskProducer.submit(request));
     }
@@ -53,6 +55,7 @@ public class ResourceController {
 
     /** 直接异步执行（不经队列），用于对比或队列不可用时降级。 */
     @PostMapping("/generate-direct")
+    @OperationLog(module = "资源管理", action = "直接生成资源")
     public ApiResult<GenerateTaskResponse> generateDirect(@Valid @RequestBody ResourceGenerateRequest request) {
         return ApiResult.success(orchestrator.start(request));
     }
@@ -77,6 +80,7 @@ public class ResourceController {
     /** 审核：{"approved":true,"comment":"..."}；通过后状态为 APPROVED，等待发布。 */
     @PostMapping("/{id}/review")
     @PreAuthorize("hasAuthority('resource:review')")
+    @OperationLog(module = "资源管理", action = "审核资源")
     public ApiResult<ResourceEntity> review(@PathVariable Long id,
                                             @RequestBody(required = false) Map<String, Object> body,
                                             Authentication authentication) {
@@ -88,6 +92,7 @@ public class ResourceController {
     /** 发布：审核通过后进入推荐池（需要 resource:publish 权限）。 */
     @PostMapping("/{id}/publish")
     @PreAuthorize("hasAuthority('resource:publish')")
+    @OperationLog(module = "资源管理", action = "发布资源")
     public ApiResult<ResourceEntity> publish(@PathVariable Long id, Authentication authentication) {
         return ApiResult.success(resourceService.publish(id, actor(authentication)));
     }

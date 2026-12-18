@@ -15,7 +15,9 @@ import com.example.learning.auth.repository.AuthUserRoleRepository;
 import com.example.learning.auth.security.AuthCodes;
 import com.example.learning.auth.security.ClientInfo;
 import com.example.learning.common.BizException;
+import com.example.learning.service.DataChangeLogService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -24,9 +26,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 用户管理（RBAC 主体）：查询、创建、启停、角色授予、解锁、重置密码。
@@ -45,6 +49,8 @@ public class UserAdminService {
     private final RbacQueryService queryService;
     private final AuthAuditService auditService;
     private final ChatAccountService chatAccountService;
+    /** 可选依赖：auth 模块的切片测试不扫描日志服务，缺失时跳过变更日志记录。 */
+    private final ObjectProvider<DataChangeLogService> dataChangeLogServiceProvider;
 
     @Transactional(readOnly = true)
     public PageView<UserView> search(String keyword, int page, int size) {
@@ -119,12 +125,20 @@ public class UserAdminService {
         if (actorId != null && actorId.equals(id) && status == UserStatus.DISABLED) {
             throw new BizException(AuthCodes.CONSTRAINT_VIOLATION, "不能禁用当前登录账号");
         }
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("status", user.getStatus().name());
+        before.put("tokenVersion", user.getTokenVersion());
         user.setStatus(status);
         if (status == UserStatus.DISABLED) {
             user.setTokenVersion(user.getTokenVersion() + 1);
             refreshTokenRepository.revokeAllByUserId(id);
         }
         userRepository.save(user);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("status", user.getStatus().name());
+        after.put("tokenVersion", user.getTokenVersion());
+        dataChangeLogServiceProvider.ifAvailable(service -> service.recordUpdate("auth_user", id, before, after,
+                "用户 " + user.getUsername() + " 状态 " + before.get("status") + " -> " + status));
         auditService.record("USER_STATUS", actor, id, true, client,
                 "用户 " + user.getUsername() + " 状态改为 " + status);
         return toView(user);

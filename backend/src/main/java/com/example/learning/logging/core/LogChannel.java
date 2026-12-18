@@ -66,9 +66,14 @@ public enum LogChannel {
         // 登录通道只认 logger 来源，不看消息内容。
         // 早期版本用 msg.contains("身份") 辅助判断，但操作日志开始记录内容正文后，
         // 学生问「什么是身份认证」也会命中，导致答疑被误归到登录通道。
-        // 身份相关日志统一由 CurrentUserService 产生，按来源判定既准确又无歧义。
-        if (logger.endsWith("CurrentUserService")) {
+        // 身份相关日志统一由 CurrentUserService / AuthAuditService 产生，按来源判定既准确又无歧义。
+        if (logger.endsWith("CurrentUserService") || logger.endsWith("AuthAuditService")) {
             return LOGIN;
+        }
+
+        // AOP 操作日志切面产生的是业务审计日志，不是系统运行日志
+        if (logger.endsWith("OperationLogAspect") || msg.startsWith("[操作日志]")) {
+            return OPERATION;
         }
 
         // 写请求即便由访问日志记录，本质仍是业务操作；GET 查询算系统记录

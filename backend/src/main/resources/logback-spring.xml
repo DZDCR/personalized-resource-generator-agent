@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  logback 配置（Spring Boot 自动加载 logback-spring.xml）。
+
+  与自研日志框架（com.example.learning.logging）的分工：
+  - logback：接管全部 SLF4J / @Slf4j 日志（业务代码、Spring、第三方库），
+    写控制台 + 滚动文件 system.log，ERROR 另写一份 error.log；
+    同时由 LogbackCaptureAppender 桥接进日志控制台的实时内存缓冲。
+  - 自研框架：负责请求访问日志（traceId、耗时、状态码）、演示日志，
+    写控制台 + app-yyyy-MM-dd.log。
+
+  统一格式都带 traceId 与 %ex：排障时按响应头 X-Trace-Id 就能把
+  「访问日志 + 业务日志 + 异常堆栈」串成一条链路。
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- 日志目录：默认项目内 ./data/logs；测试通过 logging.file.path=target/test-logs 隔离 -->
+    <springProperty scope="context" name="LOG_DIR" source="logging.file.path" defaultValue="./data/logs"/>
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%X{traceId:-}] %logger{40} - %msg%n%ex"/>
+
+    <!-- 控制台：保留 DEBUG 便于开发时观察，格式与文件保持一致 -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 全量系统日志（INFO 及以上）：按天 + 10MB 滚动，保留 7 天 -->
+    <appender name="SYSTEM_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/system.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>INFO</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/system-%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>7</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 错误日志（只收 ERROR）：定位异常时优先看这个文件，堆栈与 traceId 完整保留 -->
+    <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/error.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>ERROR</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/error-%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>200MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="SYSTEM_FILE"/>
+        <appender-ref ref="ERROR_FILE"/>
+    </root>
+</configuration>

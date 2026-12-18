@@ -1,6 +1,7 @@
 package com.example.learning.controller;
 
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.aop.OperationLog;
 import com.example.learning.common.BizException;
 import com.example.learning.common.JsonUtils;
 import com.example.learning.dto.request.QuizSubmitRequest;
@@ -41,6 +42,7 @@ public class QuizController {
     private final LearningEventPublisher eventPublisher;
 
     @PostMapping("/submit")
+    @OperationLog(module = "测验", action = "提交测验答案")
     public ApiResult<Map<String, Object>> submit(@RequestBody QuizSubmitRequest request) {
         Long studentId = parseStudentId(request.studentId());
         if (studentId == null) {

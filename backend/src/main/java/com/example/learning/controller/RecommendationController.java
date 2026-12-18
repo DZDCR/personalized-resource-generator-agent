@@ -1,6 +1,7 @@
 package com.example.learning.controller;
 
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.aop.OperationLog;
 import com.example.learning.dto.response.RecommendationResponse;
 import com.example.learning.recommend.RecommendationService;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class RecommendationController {
      * 载荷：{"resourceId": 123, "reason": "not_interested"}
      */
     @PostMapping("/{studentId}/feedback")
+    @OperationLog(module = "推荐", action = "提交推荐反馈")
     public ApiResult<RecommendationResponse> feedback(@PathVariable Long studentId,
                                                       @RequestBody java.util.Map<String, Object> body) {
         Long resourceId = parseLong(body == null ? null : body.get("resourceId"));
@@ -54,6 +56,7 @@ public class RecommendationController {
 
     /** 跳过缓存、立刻按当前兴趣窗口重算（排查与演示用）。 */
     @PostMapping("/{studentId}/refresh")
+    @OperationLog(module = "推荐", action = "刷新推荐")
     public ApiResult<RecommendationResponse> refresh(@PathVariable Long studentId,
                                                      @RequestParam(defaultValue = "0") int limit) {
         return ApiResult.success(safeRefresh(studentId, limit));

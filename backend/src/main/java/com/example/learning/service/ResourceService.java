@@ -13,7 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 资源服务：多智能体产物持久化、向量入库（骨架阶段留空）、查询。
@@ -27,6 +29,7 @@ public class ResourceService {
     private final ProfileService profileService;
     private final JsonUtils jsonUtils;
     private final ResourceSearchService resourceSearchService;
+    private final DataChangeLogService dataChangeLogService;
 
     /** 将六类产物写入资源表，并留出向量入库钩子。 */
     @Transactional
@@ -167,9 +170,17 @@ public class ResourceService {
     @Transactional
     public ResourceEntity review(Long id, boolean approved, String comment, String actor) {
         ResourceEntity entity = get(id);
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("status", entity.getStatus());
+        before.put("version", entity.getVersion());
         entity.setStatus(approved ? "APPROVED" : "REJECTED");
         entity.setVersion(entity.getVersion() == null ? 2 : entity.getVersion() + 1);
         resourceRepository.save(entity);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("status", entity.getStatus());
+        after.put("version", entity.getVersion());
+        dataChangeLogService.recordUpdate("resources", id, before, after,
+                "资源审核 " + (approved ? "通过" : "拒绝") + " 审核人=" + actor);
         log.info("资源审核 id={} 结果={} 审核人={} 意见={}", id, entity.getStatus(), actor, comment);
         return entity;
     }
@@ -178,10 +189,17 @@ public class ResourceService {
     @Transactional
     public ResourceEntity publish(Long id, String actor) {
         ResourceEntity entity = get(id);
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("status", entity.getStatus());
+        before.put("version", entity.getVersion());
         entity.setStatus("PUBLISHED");
         entity.setVersion(entity.getVersion() == null ? 2 : entity.getVersion() + 1);
         resourceRepository.save(entity);
         resourceSearchService.indexAfterCommit(entity);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("status", entity.getStatus());
+        after.put("version", entity.getVersion());
+        dataChangeLogService.recordUpdate("resources", id, before, after, "资源发布 发布人=" + actor);
         log.info("资源发布 id={} 发布人={}", id, actor);
         return entity;
     }

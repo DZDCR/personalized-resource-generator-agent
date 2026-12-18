@@ -13,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -31,7 +32,11 @@ public class AuthAuditService {
 
     private final AuthAuditLogRepository auditLogRepository;
 
-    @Transactional
+    /**
+     * 独立事务写入审计记录：登录失败等场景调用方随后会抛出业务异常回滚事务，
+     * 若沿用外层事务，失败记录会一起被回滚，审计表里看不到登录失败。
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String eventType, AuthUser user, boolean success, ClientInfo client, String detail) {
         record(eventType,
                 user == null ? null : user.getUsername(),
@@ -39,19 +44,26 @@ public class AuthAuditService {
                 success, client, detail);
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String eventType, String username, Long userId, boolean success,
                        ClientInfo client, String detail) {
+        String ip = client == null ? "unknown" : client.ip();
         try {
             AuthAuditLog entry = new AuthAuditLog();
             entry.setEventType(eventType);
             entry.setUsername(trim(username, 64));
             entry.setUserId(userId);
             entry.setSuccess(success);
-            entry.setIp(client == null ? "unknown" : client.ip());
+            entry.setIp(ip);
             entry.setUserAgent(client == null ? "unknown" : client.userAgent());
             entry.setDetail(trim(detail, 1000));
             auditLogRepository.save(entry);
+            // 同步写入 logback 日志流，供日志控制台的「登录日志」通道实时查看。
+            if (success) {
+                log.info("[身份审计] {} user={} ip={} detail={}", eventType, entry.getUsername(), ip, entry.getDetail());
+            } else {
+                log.warn("[身份审计] {} user={} ip={} detail={}", eventType, entry.getUsername(), ip, entry.getDetail());
+            }
         } catch (Exception e) {
             // 审计失败不能阻断业务，但必须留下服务端日志。
             log.error("write audit log failed: event={}, user={}", eventType, username, e);

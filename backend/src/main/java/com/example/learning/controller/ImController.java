@@ -4,6 +4,7 @@ import com.example.learning.auth.security.AuthCodes;
 import com.example.learning.auth.security.JwtClaims;
 import com.example.learning.auth.service.ChatAccountService;
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.aop.OperationLog;
 import com.example.learning.common.BizException;
 import com.example.learning.dto.im.*;
 import com.example.learning.service.ImRealtimeService;
@@ -45,6 +46,7 @@ public class ImController {
     }
 
     @PostMapping("/conversations/direct")
+    @OperationLog(module = "实时消息", action = "创建私聊会话")
     public ApiResult<ConversationSummary> createDirect(
             @Valid @RequestBody CreateDirectRequest request,
             @AuthenticationPrincipal Jwt jwt) {
@@ -53,6 +55,7 @@ public class ImController {
     }
 
     @PostMapping("/conversations/group")
+    @OperationLog(module = "实时消息", action = "创建群聊会话")
     public ApiResult<ConversationSummary> createGroup(
             @Valid @RequestBody CreateGroupRequest request,
             @AuthenticationPrincipal Jwt jwt) {
@@ -77,6 +80,7 @@ public class ImController {
      * originSessionId 传 null，表示发送方也通过广播接收 message.new。
      */
     @PostMapping("/conversations/{id}/messages")
+    @OperationLog(module = "实时消息", action = "发送消息")
     public ApiResult<MessageDto> send(
             @PathVariable Long id,
             @Valid @RequestBody SendMessageRequest request,

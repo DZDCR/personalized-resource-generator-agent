@@ -42,6 +42,9 @@ app:
         - http://localhost:5173
 
 logging:
+  # 测试时 logback 文件写到 target 下，避免污染源码目录的 data/logs
+  file:
+    path: target/test-logs
   level:
     org.springframework.security: WARN
     com.example.learning.auth: INFO
