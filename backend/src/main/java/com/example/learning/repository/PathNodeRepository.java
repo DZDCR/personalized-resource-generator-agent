@@ -10,4 +10,6 @@ public interface PathNodeRepository extends JpaRepository<PathNodeEntity, Long> 
     List<PathNodeEntity> findByPathIdOrderByOrderIndexAsc(Long pathId);
 
     long countByPathIdAndStatus(Long pathId, PathNodeEntity.NodeStatus status);
+
+    long countByStatus(PathNodeEntity.NodeStatus status);
 }

@@ -11,6 +11,8 @@ import java.util.Optional;
 
 public interface ChatConversationRepository extends JpaRepository<ChatConversationEntity, Long> {
 
+    long countByType(String type);
+
     /**
      * 发送消息时锁定会话行，串行分配 seq，避免同一会话内并发写导致序号冲突。
      */

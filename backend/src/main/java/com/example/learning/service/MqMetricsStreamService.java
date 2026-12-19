@@ -30,7 +30,7 @@ public class MqMetricsStreamService {
 
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
-    public SseEmitter register() {
+    public synchronized SseEmitter register() {
         // 30 分钟超时：给浏览器一个自动重连的节拍，而不是永不超时挂死连接
         SseEmitter emitter = new SseEmitter(TimeUnit.MINUTES.toMillis(30));
         emitter.onCompletion(() -> emitters.remove(emitter));
@@ -46,7 +46,11 @@ public class MqMetricsStreamService {
         return emitter;
     }
 
-    public void broadcast(String eventName, Object payload) {
+    /**
+     * 队列采样与安全指标由两个定时任务分别推送，这里串行化发送，
+     * 避免同一个 SseEmitter 被并发写入。
+     */
+    public synchronized void broadcast(String eventName, Object payload) {
         if (emitters.isEmpty()) {
             return;
         }
@@ -65,7 +69,7 @@ public class MqMetricsStreamService {
      * 服务端只有往连接写字才能发现客户端已经断开，所以仍要定时探活。
      */
     @Scheduled(fixedDelay = 15_000)
-    public void heartbeat() {
+    public synchronized void heartbeat() {
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().comment("keep-alive"));

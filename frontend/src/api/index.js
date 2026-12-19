@@ -200,27 +200,25 @@ export function submitRecommendationFeedback(studentId, resourceId, reason = 'no
 }
 
 // ---------------------------------------------------------------------------
-// 运维大屏（队列指标 + 限流指标）
+// 管理员大屏：业务数据大屏 + 安全运维大屏（均由前端管理员菜单进入）
 // ---------------------------------------------------------------------------
 
-export function getMqMetrics() {
-  return request.get('/ops/mq/metrics')
+/** 业务数据大屏：学生、资源、画像、题库、评估、路径、聊天、任务的真实聚合。 */
+export function getBusinessDashboard() {
+  return request.get('/admin/dashboard/business')
 }
 
-/** 趋势曲线：minutes 回看区间，bucketSeconds 桶宽 */
+/** 安全运维大屏：账号状态、今日登录成功/失败、审计事件与最近安全记录。 */
+export function getSecurityMetrics() {
+  return request.get('/ops/security/metrics', { silent: true })
+}
+
+/** 队列趋势：minutes 回看区间，bucketSeconds 桶宽。 */
 export function getMqMetricsHistory(params) {
   return request.get('/ops/mq/metrics/history', { params })
 }
 
-export function getRateLimitMetrics() {
-  return request.get('/ops/rate-limit/metrics')
-}
-
+/** 采样器状态：采样间隔、保留时长、SSE 订阅数。 */
 export function getSamplerStatus() {
   return request.get('/ops/mq/metrics/sampler')
-}
-
-/** 学习指标：活跃学生 / 资源完成率 / 测验正确率 / 推荐点击率 */
-export function getLearningMetrics() {
-  return request.get('/ops/learning/metrics')
 }

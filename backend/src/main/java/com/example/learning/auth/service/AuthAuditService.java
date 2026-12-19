@@ -129,6 +129,17 @@ public class AuthAuditService {
         return auditLogRepository.count(spec);
     }
 
+    /** 按事件类型统计（例如 LOGIN_LOCKED），供安全运维大屏展示。 */
+    @Transactional(readOnly = true)
+    public long countByEventType(String eventType, Instant from) {
+        Specification<AuthAuditLog> spec = Specification.where(null);
+        spec = spec.and((root, query, cb) -> cb.equal(root.get("eventType"), eventType));
+        if (from != null) {
+            spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+        }
+        return auditLogRepository.count(spec);
+    }
+
     public List<String> eventTypes() {
         return new ArrayList<>(List.of(
                 "LOGIN_PASSWORD_SUCCESS", "LOGIN_PASSWORD_FAIL", "LOGIN_OTP_SUCCESS", "LOGIN_OTP_FAIL",

@@ -33,9 +33,15 @@
         <el-menu-item index="/dashboard">
           <span class="nav-dot" />效果评估
         </el-menu-item>
-        <el-menu-item index="/ops">
-          <span class="nav-dot" />队列监控大屏
-        </el-menu-item>
+
+        <el-sub-menu v-if="canViewDashboards" index="dashboards">
+          <template #title>
+            <span class="nav-dot accent" />数据大屏
+          </template>
+          <el-menu-item index="/business-dashboard">业务数据大屏</el-menu-item>
+          <el-menu-item index="/ops">安全运维大屏</el-menu-item>
+        </el-sub-menu>
+
         <el-menu-item index="/logs">
           <span class="nav-dot" />日志控制台
         </el-menu-item>
@@ -120,6 +126,7 @@ const auth = useAuthStore()
 
 const isPublic = computed(() => Boolean(route.meta.public))
 const title = computed(() => route.meta.title || '对话学习')
+const canViewDashboards = computed(() => auth.hasPerm('system:ops') || auth.hasRole('ROLE_SYS_ADMIN'))
 const activeMenu = computed(() => (route.path.startsWith('/admin') ? route.path : route.path))
 const avatarText = computed(() => (auth.displayName || 'U').slice(0, 1).toUpperCase())
 

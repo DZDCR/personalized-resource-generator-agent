@@ -7,12 +7,16 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, Long> {
 
     Optional<ChatMessageEntity> findBySenderIdAndClientMsgId(Long senderId, String clientMsgId);
+
+    @Query("select count(m) from ChatMessageEntity m where m.createdAt >= :from and m.createdAt < :to")
+    long countCreatedBetween(@Param("from") Instant from, @Param("to") Instant to);
 
     List<ChatMessageEntity> findByConversationIdAndSeqGreaterThanOrderBySeqAsc(
             Long conversationId, Long afterSeq, Pageable pageable);

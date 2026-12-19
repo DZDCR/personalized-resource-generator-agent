@@ -140,6 +140,10 @@ export const useAuthStore = defineStore('auth', () => {
     return codes.flat().some((code) => permissions.value.includes(code))
   }
 
+  function hasRole(code) {
+    return activeRoles.value.includes(code)
+  }
+
   window.addEventListener('auth:refreshed', (event) => applySession(event.detail))
 
   return {
@@ -160,6 +164,7 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     logout,
     hasPerm,
-    hasAnyPerm
+    hasAnyPerm,
+    hasRole
   }
 })

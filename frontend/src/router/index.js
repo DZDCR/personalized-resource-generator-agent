@@ -15,7 +15,18 @@ const routes = [
   { path: '/recommendations', name: 'recommendations', component: () => import('../views/Recommendations.vue'), meta: { requiresAuth: true, title: '个性化推荐' } },
   { path: '/path', name: 'path', component: () => import('../views/PathMap.vue'), meta: { requiresAuth: true, title: '学习路径' } },
   { path: '/dashboard', name: 'dashboard', component: () => import('../views/Dashboard.vue'), meta: { requiresAuth: true, title: '效果评估' } },
-  { path: '/ops', name: 'ops', component: () => import('../views/OpsMonitor.vue'), meta: { requiresAuth: true, title: '队列监控大屏' } },
+  {
+    path: '/business-dashboard',
+    name: 'business-dashboard',
+    component: () => import('../views/BusinessDashboard.vue'),
+    meta: { requiresAuth: true, permission: 'system:ops', title: '业务数据大屏' }
+  },
+  {
+    path: '/ops',
+    name: 'ops',
+    component: () => import('../views/OpsMonitor.vue'),
+    meta: { requiresAuth: true, permission: 'system:ops', title: '安全运维大屏' }
+  },
   { path: '/logs', name: 'logs', component: () => import('../views/LogConsole.vue'), meta: { requiresAuth: true, title: '日志控制台' } },
 
   {
@@ -83,7 +94,10 @@ router.beforeEach(async (to) => {
 
   for (const record of to.matched) {
     const permission = record.meta?.permission
-    if (permission && !auth.hasPerm(permission)) {
+    const allowed = !permission
+      || auth.hasPerm(permission)
+      || (permission === 'system:ops' && auth.hasRole('ROLE_SYS_ADMIN'))
+    if (!allowed) {
       ElMessage.error('没有访问该页面的权限')
       return { path: '/' }
     }

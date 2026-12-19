@@ -153,6 +153,12 @@ app:
     host: localhost
     port: 6333
     collection: learning_resources
+  # 管理员大屏的实时推送节奏：业务大屏 5 秒一次，安全运维 10 秒一次
+  dashboard:
+    business-refresh-ms: ${DASHBOARD_BUSINESS_REFRESH_MS:5000}
+    business-initial-delay-ms: ${DASHBOARD_BUSINESS_INITIAL_DELAY_MS:3000}
+    security-refresh-ms: ${DASHBOARD_SECURITY_REFRESH_MS:10000}
+    security-initial-delay-ms: ${DASHBOARD_SECURITY_INITIAL_DELAY_MS:3000}
   llm:
     # 模型路由：长文档用推理模型，画像/短对话用对话模型（DeepSeek）
     heavy-model: deepseek-reasoner
