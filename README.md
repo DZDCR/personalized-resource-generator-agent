@@ -48,7 +48,7 @@
 - 前端：Vue3 + Vite + Pinia + Element Plus + WebSocket（进度推送 + 实时聊天）
 - 网关：Spring Cloud Gateway + Redis 令牌桶限流（端口 8088）
 - 基础设施：MySQL 8.0 / Redis / RabbitMQ / Neo4j / Qdrant / Elasticsearch / RustFS / tusd（docker-compose 一键启动）
-- 部署：多阶段 Dockerfile + Nginx upstream 双后端负载均衡 + 可导出离线镜像 tar
+- 部署：多阶段 Dockerfile + Nginx upstream 双后端负载均衡 + 可导出离线镜像 tar + 一键 `load-and-up` 脚本
 
 ## 快速开始
 
@@ -231,6 +231,9 @@ npm run dev
 ### Docker 完整部署
 
 ```bash
+# 答辩前干净重置：会删除演示数据卷；已有需要保留的数据先备份 mysql_data
+docker compose -f docker/docker-compose.yml down -v
+
 # 多阶段构建后端/网关镜像，并启动双后端 + Nginx + Elasticsearch + 网关
 docker compose -f docker/docker-compose.yml up -d --build
 
@@ -238,21 +241,27 @@ docker compose -f docker/docker-compose.yml up -d --build
 # 后端实例 1: http://localhost:8080
 # 后端实例 2: 仅容器内 backend2:8080，由 Nginx 转发
 # 网关限流入口: http://localhost:8088
-# 验证限流：连续请求 30 次，桶容量 20，预期出现 429
-for i in $(seq 1 30); do
-  curl -o /dev/null -s -w '%{http_code}\n' http://localhost:8088/api/ops/health
-done
-
+# 验证限流：并发请求 50 次，桶容量 20，预期 20×200 + 30×429
 # 离线部署：在可联网机器导出镜像，在目标机器加载
-docker save -o offline/learning-system-images.tar $(docker compose -f docker/docker-compose.yml images -q | sort -u)
+docker save -o offline/learning-system-images.tar $(docker compose -f docker/docker-compose.yml config --images | sort -u)
 docker load -i offline/learning-system-images.tar
 ```
 
+> 部署必须注入 `OPENAI_API_KEY`；Spring AI 启动时会校验，空值会导致后端启动失败（不要把真实 Key 提交到仓库）。
+>
+> 上传链路需要 `UPLOAD_HOOK_SECRET`；`TUSD_HOOKS_URL` 必须带 `?secret=<同一个值>`。Compose 和
+> `docker/.env.example` 已给出一致默认值；如果使用自定义 `docker/.env`，两处必须同步，否则
+> `/api/upload/hooks` 返回 401。
+>
+> 旧版本数据卷的 V6 是菜单迁移，远程新增的 V6/V7 是上传迁移，菜单/字典迁移已顺延到 V8；
+> 用旧数据卷直接启动会 Flyway 校验冲突，演示前用上面的 `down -v` 做干净重置。
+>
 > Nginx `upstream learning_backend` 使用 `ip_hash` 做会话粘滞：验证码、上传会话、
 > 聊天历史等仍有进程内状态，先保证单客户端逻辑不中断；不同客户端可分布到两个后端实例。
 >
 > 后端 Dockerfile 已改为 Maven 多阶段构建，不再要求先手工生成 `target/*.jar`；
-> 网关 Dockerfile 同样多阶段构建。离线镜像说明见 [部署与负载均衡](docs/deployment-load-balancing.md)。
+> 网关 Dockerfile 同样多阶段构建。离线镜像与 `load-and-up` 一键脚本见
+> [部署与负载均衡](docs/deployment-load-balancing.md)。
 
 ## 文档索引
 
@@ -265,7 +274,7 @@ docker load -i offline/learning-system-images.tar
 | [RBAC3 设计](docs/rbac3-design.md) | 认证流程、RBAC0/1/2 模型、SSD/DSD、API、演示账号、作业对照 |
 | [Git 协作规范](docs/git-guide.md) | 分支模型、提交规范、PR 规范、工作流示例 |
 | [实时聊天接口](docs/im-api.md) | 聊天数据模型、REST API、WebSocket 协议与演示方式 |
-| [部署与负载均衡](docs/deployment-load-balancing.md) | 多阶段构建、Nginx upstream、双后端、网关限流、离线镜像 tar |
+| [部署与负载均衡](docs/deployment-load-balancing.md) | 多阶段构建、Nginx upstream、双后端、网关限流、离线镜像 tar、一键离线脚本 |
 | [动态菜单与数据字典](docs/dynamic-menu-dictionary.md) | MyBatis-Plus 数据模型、菜单权限过滤、字典接口与前端管理页 |
 | [成文标准](docs/成文标准.md) | 五类文档的质量要求与评分对照表 |
 

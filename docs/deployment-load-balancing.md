@@ -33,7 +33,7 @@ Compose 中：
 
 - `backend`：8080 对外，负责首次启动的 RBAC/示例群聊种子数据；
 - `backend2`：仅容器内暴露 8080，`depends_on: backend healthy`，并关闭重复种子（`AUTH_SEED_ENABLED=false`、`APP_IM_SEED_DEMO=false`）；
-- `frontend`：Nginx 等待两个后端后启动。
+- `frontend`：Nginx 等待 `backend` 与 `backend2` 都通过健康检查后启动，避免冷启动 502。
 
 ## 3. Elasticsearch
 
@@ -90,6 +90,17 @@ done
 这些变量已经在 `docker/docker-compose.yml` 的 backend/backend2 中配置。宿主机开发时继续使用默认的
 `localhost:9000/1080/9200/15672`，不需要修改代码。
 
+上传链路还需要：
+
+- `UPLOAD_SIGNING_KEY`：上传凭证 HMAC 密钥；
+- `UPLOAD_HOOK_SECRET`：tusd Hook 回调共享密钥。`TUSD_HOOKS_URL` 必须带 `?secret=<同一个值>`，
+  否则 `/api/upload/hooks` 会返回 401；Compose 已给出一致的开发默认值，生产环境用 `.env` 覆盖；
+- `OPENAI_API_KEY`：通过 `.env` 或系统环境注入，不要写进仓库；Spring AI 启动时会校验，空值会导致后端启动失败。
+
+> 从旧数据卷升级时注意：旧的 V6 迁移是菜单/字典，远程分支新增的 V6/V7 是上传迁移，
+> 菜单/字典迁移已顺延为 V8。旧的 `flyway_schema_history` 会出现 V6 校验冲突，演示环境建议先备份再清空
+> 数据卷，让 Flyway 重新执行 V1–V8。
+
 空库首次启动时，backend 额外设置 `APP_RESOURCE_SEED_DEMO=true`，自动写入演示资源，
 避免资源检索页和业务大屏首次演示没有数据；backend2 设置为 `false`，避免重复初始化。
 
@@ -98,34 +109,91 @@ done
 ```text
 MYSQL_HOST_PORT=3306
 REDIS_HOST_PORT=6379
+KAFKA_HOST_PORT=9092
 BACKEND_HOST_PORT=8080
 FRONTEND_HOST_PORT=80
 GATEWAY_HOST_PORT=8088
 ```
 
-## 6. 离线镜像 tar
+## 6. 离线镜像 tar 与一键包
 
-联网机器执行：
+> 代码更新后旧 tar 不会自动更新，必须重新构建并导出；离线包里的后端镜像要包含本次合并后的上传、ES、菜单字典和 V6–V8 迁移。
 
-```bash
+联网机器执行（PowerShell）：
+
+```powershell
 docker compose -f docker/docker-compose.yml build
-docker compose -f docker/docker-compose.yml pull
-docker save -o offline/learning-system-images.tar \
-  $(docker compose -f docker/docker-compose.yml images -q | sort -u)
+$images = docker compose -f docker/docker-compose.yml config --images | Sort-Object -Unique
+docker save -o offline/learning-system-images.tar $images
+$hash = (Get-FileHash offline/learning-system-images.tar -Algorithm SHA256).Hash
+"$hash  learning-system-images.tar" | Set-Content offline/learning-system-images.tar.sha256 -Encoding ASCII
 ```
 
-当前工作区生成的离线包：
+`offline/` 目录现在包含：
 
 ```text
-offline/learning-system-images.tar
-offline/learning-system-images.tar.sha256
+offline/
+├── learning-system-images.tar        # 13 个运行镜像（大文件，不入 Git）
+├── learning-system-images.tar.sha256
+├── docker-compose.offline.yml        # 已移除 build 段的离线 Compose
+├── .env.offline.example              # 环境变量模板
+├── load-and-up.ps1                   # 校验 → load → up → 等健康 → 打开页面
+├── load-and-up.bat                   # 双击入口
+└── README.md
 ```
 
-目标离线机器：
+目标离线机器只需要 `offline/` 目录：
 
-```bash
-docker load -i offline/learning-system-images.tar
-docker compose -f docker/docker-compose.yml up -d --no-build
+```powershell
+copy .env.offline.example .env.offline
+# 在 .env.offline 填入 OPENAI_API_KEY；如改 UPLOAD_HOOK_SECRET，同步修改 TUSD_HOOKS_URL 的 secret
+.\load-and-up.bat
 ```
 
-离线 tar 包含运行镜像；首次使用仍需准备项目源码/Compose 文件和 `docker/.env`（如端口覆盖、OpenAI Key）。
+脚本会校验 SHA256、执行 `docker load`、用 [offline/docker-compose.offline.yml](../offline/docker-compose.offline.yml)
+和 `.env.offline` 启动、等待 `/api/ops/health` 健康后打开 `http://localhost`。
+Compose 共 14 个服务，其中 `rustfs-permission-helper` 是一次性初始化容器，常驻容器为 13 个；tar 里是 13 个镜像。
+
+当前工作区离线包：约 1.99 GB（1,994,352,128 bytes），SHA256 为
+`65914FCB3FD4785CBD5D2202C8056BA9D6D6AFBBB36E9DF120A9F945CB866667`，以 `.sha256` 文件为准。
+
+## 7. 系统部署演示步骤（变更后）
+
+以下步骤中，只有“干净环境启动”“上传链路”“离线镜像”三点有实质变化；Nginx 双后端、Gateway 限流、
+RBAC 登录、业务大屏和 ES 检索的演示方式与之前相同。
+
+### 7.1 干净环境启动（有变化）
+
+```powershell
+Set-Location 'D:\App Program\personalized-resource-generator-agent'
+# 会删除演示数据卷；已有需要保留的数据先备份 mysql_data
+docker compose -f docker/docker-compose.yml down -v
+docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.yml ps
+curl.exe -s http://127.0.0.1/api/ops/health
+```
+
+- 新代码首次启动由 Flyway 执行 **V1–V8**，并写入演示账号和初始菜单/字典。
+- 旧的 V6 菜单迁移与新 V6/V7 上传迁移冲突，因此必须使用干净数据卷或做数据迁移。
+- `docker compose ps` 会看到 13 个常驻容器，加上 `rustfs-permission-helper` 一次性初始化服务共 14 个 Compose 服务。
+- 健康接口通过后再打开 `http://127.0.0.1`，避免冷启动期间 Nginx 先起来看到 502。
+
+### 7.2 Nginx 与限流（与之前一样）
+
+按之前的演示方式展示 Nginx upstream 双后端、`X-Upstream` 响应头和 Gateway 并发限流即可。
+本次只给 backend2 增加了健康检查，并让 Nginx 等两个后端都健康后再启动，原有演示现象不变。
+
+### 7.3 登录与功能（与之前一样）
+
+按之前的顺序演示 admin / student 登录、权限中心、动态菜单/字典、大屏与 ES 检索。
+
+### 7.4 上传链路（有变化）
+
+- 用 admin / student 登录后，仍按之前的“小文件上传 + 大文件分片上传”演示；
+- 新版本额外支持**秒传/去重**：相同 SHA-256 的文件在 `/api/upload/check` 两步挑战通过后直接命中；
+- 如果使用自定义 `.env`，必须保证 `UPLOAD_HOOK_SECRET` 与 `TUSD_HOOKS_URL` 中的 `secret=` 相同，否则 tusd Hook 会返回 401。
+
+### 7.5 离线镜像（有变化）
+
+按 6 节重新生成的 tar 和新 `load-and-up` 脚本演示：目标机器只需 `offline/` 目录，
+脚本完成校验、加载、启动和健康检查，不再需要源码、Maven 或 Node。

@@ -309,6 +309,12 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/ops/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
 
   # ------------------------------------------------------------------
   # API 网关：演示 Redis 令牌桶限流（独立入口 8088），前端仍可直接访问 Nginx。
@@ -343,8 +349,10 @@ services:
     ports:
       - "${FRONTEND_HOST_PORT:-80}:80"
     depends_on:
-      - backend
-      - backend2
+      backend:
+        condition: service_healthy
+      backend2:
+        condition: service_healthy
 
 volumes:
   mysql_data:
