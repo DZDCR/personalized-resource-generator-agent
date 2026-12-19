@@ -209,6 +209,8 @@ app:
     security:
       # 生产必须通过环境变量覆盖，长度建议 >= 32 字节随机串
       signing-key: ${UPLOAD_SIGNING_KEY:dev-only-change-me-please-32bytes}
+      # tusd Hook 回调共享密钥，必须与 tusd -hooks-http 里的 secret 参数一致
+      hook-secret: ${UPLOAD_HOOK_SECRET:dev-only-hook-secret-change-me}
       token-ttl-minutes: 120
       max-file-size: 5368709120
       allowed-extensions:

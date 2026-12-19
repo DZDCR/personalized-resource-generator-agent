@@ -18,6 +18,17 @@ public interface UploadFileRepository extends JpaRepository<UploadFileEntity, Lo
 
     Optional<UploadFileEntity> findByIdAndStudentId(Long id, Long studentId);
 
+    /** 秒传：按内容哈希找最早一条已完成记录，作为共享对象的来源（SQL 层过滤 objectKey 非空） */
+    Optional<UploadFileEntity> findFirstBySha256AndStatusAndObjectKeyIsNotNullOrderByIdAsc(
+            String sha256, UploadFileEntity.UploadStatus status);
+
+    /** 秒传：当前学生是否已有同内容的有效记录，避免重复登记（SQL 层过滤 objectKey 非空） */
+    Optional<UploadFileEntity> findFirstByStudentIdAndSha256AndStatusAndObjectKeyIsNotNullOrderByIdAsc(
+            Long studentId, String sha256, UploadFileEntity.UploadStatus status);
+
+    /** 兼容兜底：upload_objects 行缺失时，仍按未删除记录数判断物理对象是否可删 */
+    long countByObjectKeyAndStatusNot(String objectKey, UploadFileEntity.UploadStatus status);
+
     List<UploadFileEntity> findByStudentIdAndStatusOrderByCreatedAtDesc(Long studentId, UploadFileEntity.UploadStatus status);
 
     /**

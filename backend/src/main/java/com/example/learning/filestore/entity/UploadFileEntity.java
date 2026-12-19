@@ -33,8 +33,12 @@ public class UploadFileEntity {
     public enum UploadStatus {
         /** 分片上传中（可断点续传） */
         UPLOADING,
-        /** 服务端分片合并完成，对象可下载 */
+        /** post-finish 后等待异步回读对象校验 SHA-256，通过后才会变成 COMPLETED */
+        VERIFYING,
+        /** 服务端分片合并完成且校验通过，对象可下载 */
         COMPLETED,
+        /** 真实对象 SHA-256 与声明不一致（或对象不可读），不可下载、不参与秒传/去重 */
+        CORRUPT,
         /** 客户端主动终止（tus DELETE） */
         TERMINATED,
         /** 业务侧逻辑删除 */
@@ -83,6 +87,10 @@ public class UploadFileEntity {
     /** 存储类型：s3store */
     @Column(name = "storage_type", length = 32)
     private String storageType;
+
+    /** 整文件 SHA-256（客户端在 tus 元数据里携带），秒传与去重的依据；旧记录为空 */
+    @Column(name = "sha256", length = 64)
+    private String sha256;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)

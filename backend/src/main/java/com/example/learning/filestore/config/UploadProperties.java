@@ -76,6 +76,11 @@ public class UploadProperties {
     public static class Security {
         /** HMAC 密钥，生产环境必须用环境变量覆盖。 */
         private String signingKey = "dev-only-change-me";
+        /**
+         * tusd Hook 共享密钥：tusd 调 /api/upload/hooks 时通过 ?secret= 或 X-Hook-Secret 携带，
+         * 两者必须一致，否则拒绝请求。生产环境必须用环境变量覆盖。
+         */
+        private String hookSecret = "dev-only-hook-secret-change-me";
         /** 凭证有效期（分钟）。 */
         private long tokenTtlMinutes = 120;
         /** 单文件上限（字节），同时下发给 Uppy 做前置校验。 */

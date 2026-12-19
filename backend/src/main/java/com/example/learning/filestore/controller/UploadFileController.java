@@ -6,16 +6,20 @@ import com.example.learning.filestore.support.RangeNotSatisfiableException;
 import com.example.learning.filestore.config.UploadProperties;
 import com.example.learning.filestore.dto.UploadConfigResponse;
 import com.example.learning.filestore.dto.BatchUploadResponse;
+import com.example.learning.filestore.dto.UploadCheckRequest;
+import com.example.learning.filestore.dto.UploadCheckResponse;
 import com.example.learning.filestore.dto.UploadFileSummary;
 import com.example.learning.filestore.dto.UploadTokenResponse;
 import com.example.learning.filestore.entity.UploadFileEntity;
 import com.example.learning.filestore.service.BatchUploadService;
 import com.example.learning.filestore.service.CurrentUserService;
+import com.example.learning.filestore.service.UploadCheckService;
 import com.example.learning.filestore.service.UploadDownloadService;
 import com.example.learning.filestore.service.UploadFileService;
 import com.example.learning.filestore.service.UploadTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -46,6 +50,7 @@ import java.util.List;
 public class UploadFileController {
 
     private final UploadFileService uploadFileService;
+    private final UploadCheckService uploadCheckService;
     private final UploadDownloadService uploadDownloadService;
     private final UploadTokenService uploadTokenService;
     private final BatchUploadService batchUploadService;
@@ -78,6 +83,18 @@ public class UploadFileController {
         long studentId = currentUser.resolveOrCreate(request, response);
         UploadTokenService.IssuedToken issued = uploadTokenService.issue(studentId);
         return ApiResult.success(new UploadTokenResponse(studentId, issued.token(), issued.expiresAt()));
+    }
+
+    /**
+     * 秒传检查（两步走）：第一步提交 sha256 + size，命中候选来源时返回随机抽样挑战；
+     * 第二步带上 challengeId + proof，服务端校验证明通过后才为当前学生登记记录并返回 hit=true。
+     * 未命中返回 hit=false，客户端走正常上传。
+     */
+    @PostMapping("/check")
+    public ApiResult<UploadCheckResponse> checkInstantUpload(@Valid @RequestBody UploadCheckRequest body,
+                                                             HttpServletRequest request) {
+        long studentId = currentUser.require(request);
+        return ApiResult.success(uploadCheckService.check(studentId, body));
     }
 
     @GetMapping("/files")

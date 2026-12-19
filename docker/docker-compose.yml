@@ -177,8 +177,9 @@ services:
       - "-behind-proxy"
       - "-base-path=/files/"
       # Hook：权限校验 + 落库，全部交给 SpringBoot
-      # 若后端跑在宿主机（本地开发），用 TUSD_HOOKS_URL 覆盖为 host.docker.internal
-      - "-hooks-http=${TUSD_HOOKS_URL:-http://backend:8080/api/upload/hooks}"
+      # 若后端跑在宿主机（本地开发），用 TUSD_HOOKS_URL 覆盖为 host.docker.internal，
+      # 且覆盖时 URL 必须同样带上 ?secret=<UPLOAD_HOOK_SECRET>，否则后端会 401
+      - "-hooks-http=${TUSD_HOOKS_URL:-http://backend:8080/api/upload/hooks?secret=dev-only-hook-secret-change-me}"
       - "-hooks-enabled-events=pre-create,post-create,post-finish,post-terminate"
       - "-hooks-http-forward-headers=Authorization,X-Upload-Token,X-Student-Id"
     environment:
@@ -212,6 +213,7 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       APP_QDRANT_HOST: qdrant
       OPENAI_API_KEY: ${OPENAI_API_KEY}
+      UPLOAD_HOOK_SECRET: ${UPLOAD_HOOK_SECRET:-dev-only-hook-secret-change-me}
     ports:
       - "8080:8080"
     depends_on:

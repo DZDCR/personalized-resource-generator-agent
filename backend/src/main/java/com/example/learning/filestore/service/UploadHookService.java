@@ -33,6 +33,8 @@ public class UploadHookService {
     private final UploadTokenService tokenService;
     private final UploadPolicy policy;
     private final UploadProperties properties;
+    private final UploadObjectService objectService;
+    private final UploadObjectVerifyService verifyService;
 
     /**
      * pre-create：tusd 创建上传前的同步校验，失败直接拒绝（客户端收到 4xx）。
@@ -46,6 +48,8 @@ public class UploadHookService {
             validateSize(upload);
             String fileName = policy.sanitizeFileName(meta.get("filename"));
             policy.validateExtension(fileName);
+            // 可选字段：客户端上传前算好的整文件 SHA-256，归一化后随元数据持久化，用于秒传与去重
+            String sha256 = normalizeSha(meta.get("sha256"));
 
             Map<String, String> persisted = new LinkedHashMap<>();
             persisted.put("filename", fileName);
@@ -53,6 +57,9 @@ public class UploadHookService {
                     .filter(v -> !v.isBlank())
                     .orElse("application/octet-stream"));
             persisted.put("studentId", Long.toString(studentId));
+            if (sha256 != null) {
+                persisted.put("sha256", sha256);
+            }
             // 不把 uploadToken 回写：凭证只在本次请求里使用，避免长期留在 tusd 的 .info 中
             return TusdHookResponse.changeMeta(persisted);
         } catch (BizException ex) {
@@ -85,14 +92,14 @@ public class UploadHookService {
                 safeMeta(upload).get("filename"), upload.getSize());
     }
 
-    /** post-finish：服务端分片合并完成，补齐对象位置并置为 COMPLETED。 */
+    /** post-finish：服务端分片合并完成；带 sha256 时进入异步校验，通过后才置 COMPLETED。 */
     public void postFinish(TusdHookRequest request) {
         TusdHookRequest.Upload upload = requireUpload(request);
         if (upload.getId() == null) {
             return;
         }
         UploadFileEntity entity = repository.findByUploadId(upload.getId())
-                .orElseGet(() -> newEntity(upload, UploadFileEntity.UploadStatus.COMPLETED));
+                .orElseGet(() -> newEntity(upload, UploadFileEntity.UploadStatus.UPLOADING));
 
         Map<String, String> storage = upload.getStorage();
         if (storage != null && storage.get("Key") != null) {
@@ -111,13 +118,45 @@ public class UploadHookService {
             log.warn("上传结束但 offset 与 size 不一致，可能存在截断 uploadId={} size={} offset={}",
                     entity.getUploadId(), upload.getSize(), upload.getOffset());
         }
-        entity.setStatus(UploadFileEntity.UploadStatus.COMPLETED);
+
+        UploadFileEntity.UploadStatus previous = entity.getStatus();
+        boolean hasObject = entity.getObjectKey() != null && !entity.getObjectKey().isBlank();
+        boolean hasSha = entity.getSha256() != null && !entity.getSha256().isBlank();
+
+        if (!hasSha || !hasObject) {
+            // 旧版/未携带哈希的续传：没有可对比的声明，保持原有行为直接完成，但同样登记物理对象引用
+            entity.setStatus(UploadFileEntity.UploadStatus.COMPLETED);
+            entity.setFinishedAt(Instant.now());
+            entity.setUpdatedAt(Instant.now());
+            repository.save(entity);
+            try {
+                objectService.registerNew(entity.getBucket(), entity.getObjectKey(),
+                        entity.getSizeBytes(), entity.getSha256());
+            } catch (DataIntegrityViolationException ex) {
+                log.debug("对象已登记，忽略重复 post-finish uploadId={}", upload.getId());
+            }
+            log.info("上传完成(无哈希校验) uploadId={} studentId={} size={} objectKey={}",
+                    entity.getUploadId(), entity.getStudentId(), entity.getSizeBytes(), entity.getObjectKey());
+            return;
+        }
+
+        if (previous == UploadFileEntity.UploadStatus.COMPLETED
+                || previous == UploadFileEntity.UploadStatus.VERIFYING
+                || previous == UploadFileEntity.UploadStatus.CORRUPT) {
+            // tusd 重试导致的重复回调：不重复调度校验
+            log.debug("忽略重复 post-finish uploadId={} status={}", upload.getId(), previous);
+            return;
+        }
+
+        entity.setStatus(UploadFileEntity.UploadStatus.VERIFYING);
         entity.setFinishedAt(Instant.now());
         entity.setUpdatedAt(Instant.now());
         repository.save(entity);
 
-        log.info("上传完成 uploadId={} studentId={} size={} objectKey={}",
+        log.info("上传结束，进入异步 SHA-256 校验 uploadId={} studentId={} size={} objectKey={}",
                 entity.getUploadId(), entity.getStudentId(), entity.getSizeBytes(), entity.getObjectKey());
+        verifyService.verifyAsync(entity.getUploadId(), entity.getBucket(), entity.getObjectKey(),
+                entity.getSha256(), entity.getSizeBytes());
     }
 
     /** post-terminate：客户端取消上传，tusd 已清理分片。 */
@@ -214,12 +253,35 @@ public class UploadHookService {
         entity.setOffsetBytes(upload.getOffset());
         entity.setStatus(status);
         entity.setMetaData(meta);
+        entity.setSha256(readSha256(meta));
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         if (status == UploadFileEntity.UploadStatus.COMPLETED) {
             entity.setFinishedAt(now);
         }
         return entity;
+    }
+
+    /** 校验并归一化 tus 元数据里的 sha256：没传返回 null，格式不对直接拒绝创建。 */
+    private String normalizeSha(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toLowerCase();
+        if (!normalized.matches("[0-9a-f]{64}")) {
+            throw new BizException(400, "sha256 必须为 64 位十六进制");
+        }
+        return normalized;
+    }
+
+    /** 落库时读 sha256：pre-create 已校验，这里只做兜底清洗，非法值当作没传。 */
+    private String readSha256(Map<String, String> meta) {
+        String raw = meta == null ? null : meta.get("sha256");
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toLowerCase();
+        return normalized.matches("[0-9a-f]{64}") ? normalized : null;
     }
 
     private Long parseLongOrNull(String raw) {

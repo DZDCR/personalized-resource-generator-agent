@@ -5,6 +5,7 @@ import com.example.learning.filestore.entity.UploadFileEntity;
 import com.example.learning.filestore.repository.UploadFileRepository;
 import com.example.learning.filestore.service.RustFsStorageService;
 import com.example.learning.filestore.service.UploadFileService;
+import com.example.learning.filestore.service.UploadObjectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -33,6 +34,7 @@ public class UploadCleanupJob {
     private final UploadFileRepository repository;
     private final UploadFileService uploadFileService;
     private final RustFsStorageService storageService;
+    private final UploadObjectService objectService;
     private final UploadProperties properties;
 
     @Scheduled(cron = "${app.upload.cleanup.cron:0 17 3 * * ?}")
@@ -70,6 +72,19 @@ public class UploadCleanupJob {
         if (scanned > 0) {
             log.info("残留上传清理完成：扫描 {} 条，回收 {} 条（门槛 {} 小时）",
                     scanned, totalExpired, config.getUploadingTtlHours());
+        }
+
+        // 延迟 GC：删除时物理对象没删成功（或并发归零遗留）的零引用对象行，这里重试回收
+        int totalPurged = 0;
+        for (int round = 0; round < MAX_ROUNDS; round++) {
+            int purged = objectService.purgeZeroRefObjects(batchSize);
+            totalPurged += purged;
+            if (purged < batchSize) {
+                break;
+            }
+        }
+        if (totalPurged > 0) {
+            log.info("延迟回收零引用物理对象 {} 个", totalPurged);
         }
     }
 

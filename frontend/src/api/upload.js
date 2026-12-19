@@ -23,6 +23,11 @@ export function uploadBatch(formData) {
   return request.post('/upload/batch', formData)
 }
 
+/** 秒传检查：按文件内容 SHA-256 查询，命中则由服务端直接登记一条已完成记录 */
+export function checkInstantUpload(payload) {
+  return request.post('/upload/check', payload)
+}
+
 /** 当前会话已上传的文件列表 */
 export function listUploadFiles() {
   return request.get('/upload/files')

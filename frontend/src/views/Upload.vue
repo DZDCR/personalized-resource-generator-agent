@@ -11,7 +11,7 @@
       <template #header>
         <div class="head">
           <span>文件上传</span>
-          <span class="hint">大文件分片续传 · 小文件（≤10MB）自动走批量直传</span>
+          <span class="hint">大文件分片续传 · 小文件（≤10MB）自动走批量直传 · 相同内容秒传去重</span>
         </div>
       </template>
 
@@ -75,8 +75,13 @@
               :stroke-width="10"
             />
             <div class="sub">
-              {{ formatSize(row.uploaded) }} / {{ formatSize(row.total) }}
-              <span v-if="row.status === 'uploading'"> · {{ formatSpeed(row.speed) }}</span>
+              <template v-if="row.status === 'checking'">
+                文件指纹校验中 {{ Math.floor(row.progress) }}%
+              </template>
+              <template v-else>
+                {{ formatSize(row.uploaded) }} / {{ formatSize(row.total) }}
+                <span v-if="row.status === 'uploading'"> · {{ formatSpeed(row.speed) }}</span>
+              </template>
             </div>
           </template>
         </el-table-column>
@@ -159,6 +164,7 @@ import Tus from '@uppy/tus'
 import GoldenRetriever from '@uppy/golden-retriever'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  checkInstantUpload,
   createUploadToken,
   deleteUploadFile,
   downloadUrl,
@@ -166,6 +172,7 @@ import {
   listUploadFiles,
   uploadBatch
 } from '../api/upload'
+import { fileSha256 } from '../utils/sha256'
 
 // 身份由服务端会话（HttpOnly Cookie）决定，前端不再声明 studentId。
 // 申请凭证时后端回传该会话的 studentId，仅用于写入 tus 元数据。
@@ -186,6 +193,12 @@ const serverFiles = ref([])
 // 它们与 tus 文件共用同一个队列视图，用户不需要知道背后有两条链路。
 const smallFiles = ref([])
 let smallSeq = 0
+
+// 大文件算指纹期间的状态（uppy 文件本身进入上传前没有进度，用它把「校验中 + 哈希进度」画到队列里）
+const hashStates = ref({})
+// 秒传结果留在队列中显示「秒传完成」标签，直到用户移除或清空队列
+const instantFiles = ref([])
+let instantSeq = 0
 
 // ---- 小文件批量导入 ----
 
@@ -276,7 +289,7 @@ function initUppy() {
     removeFingerprintOnSuccess: true,
     // 必须显式包含 name/type：@uppy/tus 是从「过滤后的 meta」里取 name→filename 的，
     // 漏掉就发不出 filename，服务端会以「缺少文件名」拒绝
-    allowedMetaFields: ['name', 'type', 'studentId', 'uploadToken'],
+    allowedMetaFields: ['name', 'type', 'studentId', 'uploadToken', 'sha256'],
     headers: () => (credential.token ? { 'X-Upload-Token': credential.token } : {})
   })
 
@@ -530,6 +543,127 @@ function reportOutcome() {
   }
 }
 
+/**
+ * 秒传检查（两步走）：先算文件内容 SHA-256 查询；
+ * 服务端返回随机抽样挑战时，读取本地文件对应区间拼起来再算一次 proof 回传；
+ * 服务端验证 proof 通过后才会登记记录并返回 hit=true。
+ * 任何一步失败都按未命中处理，回退到正常上传，不影响原有链路。
+ */
+async function checkInstant(name, data, type, onProgress) {
+  try {
+    const sha256 = await fileSha256(data, onProgress)
+    if (!sha256) {
+      return { hit: false, sha256: '' }
+    }
+    const payload = {
+      sha256,
+      fileName: name,
+      size: data.size,
+      contentType: type || null
+    }
+    const res = await checkInstantUpload(payload)
+    const data1 = res.data || {}
+    if (data1.hit) {
+      return { hit: true, sha256 }
+    }
+    const challenge = data1.challenge
+    if (challenge?.challengeId && Array.isArray(challenge.samples) && challenge.samples.length) {
+      const blob = new Blob(
+        challenge.samples.map((sample) => data.slice(sample.offset, sample.offset + sample.length))
+      )
+      const proof = await fileSha256(blob)
+      const res2 = await checkInstantUpload({
+        ...payload,
+        challengeId: challenge.challengeId,
+        proof
+      })
+      return { hit: !!res2.data?.hit, sha256 }
+    }
+    return { hit: false, sha256 }
+  } catch (e) {
+    return { hit: false, sha256: '' }
+  }
+}
+
+function setHashProgress(fileId, ratio) {
+  hashStates.value = { ...hashStates.value, [fileId]: { progress: ratio } }
+  syncRows()
+}
+
+function clearHashState(fileId) {
+  if (!hashStates.value[fileId]) {
+    return
+  }
+  const next = { ...hashStates.value }
+  delete next[fileId]
+  hashStates.value = next
+  syncRows()
+}
+
+function createInstantRow(name, size) {
+  return { id: `instant-${++instantSeq}`, name, size }
+}
+
+/**
+ * 对本次待上传的文件逐个做秒传检查：
+ * - 小文件：状态变为「校验中」并显示哈希进度，命中的进入「秒传完成」队列行；
+ * - 大文件：只查还没创建 tus 上传的新文件（带 uploadUrl 的恢复文件直接续传），
+ *   校验中的进度通过 hashStates 画到队列行上；未命中把 sha256 写进文件 meta，
+ *   随 pre-create 传到服务端存库，并在 post-finish 后由服务端异步校验真实内容。
+ */
+async function runInstantChecks(pendingSmall, pendingBig) {
+  const hitIds = new Set()
+  const hitNames = []
+  const freshBig = pendingBig.filter((f) => f.data && !f.tus?.uploadUrl)
+
+  pendingSmall.forEach((item) => {
+    item.status = 'checking'
+    item.hashProgress = 0
+  })
+  freshBig.forEach((f) => setHashProgress(f.id, 0))
+  syncRows()
+  if (!pendingSmall.length && !freshBig.length) {
+    return { hitIds, hitNames }
+  }
+
+  for (const item of pendingSmall) {
+    const result = await checkInstant(item.file.name, item.file, item.file.type, (ratio) => {
+      item.hashProgress = ratio
+      syncRows()
+    })
+    if (result.hit) {
+      hitIds.add(item.id)
+      hitNames.push(item.file.name)
+      instantFiles.value.push(createInstantRow(item.file.name, item.file.size))
+    } else {
+      item.status = 'queued'
+      item.error = ''
+    }
+  }
+  for (const file of freshBig) {
+    const result = await checkInstant(file.name, file.data, file.type, (ratio) =>
+      setHashProgress(file.id, ratio)
+    )
+    clearHashState(file.id)
+    if (result.hit) {
+      hitIds.add(file.id)
+      hitNames.push(file.name)
+      instantFiles.value.push(createInstantRow(file.name, file.size))
+      // 还没开始上传，移除不会触发 tus 的终止请求
+      uppy.removeFile(file.id)
+      speedTracker.delete(file.id)
+    } else if (result.sha256) {
+      uppy.setFileMeta(file.id, { sha256: result.sha256 })
+    }
+  }
+  if (hitIds.size) {
+    // 命中的小文件从待传队列摘掉，换成下方「秒传完成」行
+    smallFiles.value = smallFiles.value.filter((item) => !hitIds.has(item.id))
+    syncRows()
+  }
+  return { hitIds, hitNames }
+}
+
 async function startUpload() {
   // 不能判断 rows.value.length：表格数据在下一帧才渲染，拖完文件立刻点会看到空数组。
   // 待传与否一律看 uppy 状态和小文件队列本身。
@@ -562,11 +696,19 @@ async function startUpload() {
 
   busy.value = true
   try {
-    // 先传小文件：一次请求就结束，通常几百毫秒，没必要让用户等大文件
-    if (pendingSmall.length) {
-      await uploadSmallBatch(pendingSmall)
+    // 秒传：先按内容哈希查服务端，命中的文件直接登记完成，不再上传字节
+    const instant = await runInstantChecks(pendingSmall, pendingBig)
+    const smallToUpload = pendingSmall.filter((item) => !instant.hitIds.has(item.id))
+    const bigToUpload = pendingBig.filter((f) => !instant.hitIds.has(f.id))
+    if (instant.hitNames.length) {
+      ElMessage.success(`秒传成功 ${instant.hitNames.length} 个：${instant.hitNames.join('、')}`)
+      await loadServerFiles()
     }
-    if (pendingBig.length) {
+    // 先传小文件：按服务端单次限额（20 个 / 50MB）自动分批，逐批发送，通常每批几百毫秒
+    for (const chunk of chunkSmallItems(smallToUpload)) {
+      await uploadSmallBatch(chunk)
+    }
+    if (bigToUpload.length) {
       await ensureToken(true)
       requeueStuckFiles()
       await uppy.upload()
@@ -600,6 +742,11 @@ function retry(row) {
 }
 
 function remove(row) {
+  if (row.instant) {
+    instantFiles.value = instantFiles.value.filter((item) => item.id !== row.id)
+    syncRows()
+    return
+  }
   if (row.batch) {
     // 小文件行不在 uppy 里，直接从本地队列摘掉
     smallFiles.value = smallFiles.value.filter((item) => item.id !== row.id)
@@ -619,6 +766,8 @@ function clearQueue() {
   uppy.pauseAll()
   Object.keys(uppy.getState().files).forEach((id) => uppy.removeFile(id))
   smallFiles.value = []
+  instantFiles.value = []
+  hashStates.value = {}
   speedTracker.clear()
   syncRows()
 }
@@ -659,25 +808,40 @@ function renderRows() {
   if (!uppy) {
     return
   }
-  const batchRows = smallFiles.value.map((item) => ({
-    id: item.id,
-    name: item.file.name,
-    size: item.file.size,
-    // 批量写是一次请求，没有细粒度进度：等待 0、上传中 55、完成 100
-    progress: item.status === 'done' ? 100 : item.status === 'uploading' ? 55 : 0,
-    uploaded: item.status === 'done' ? item.file.size : 0,
-    total: item.file.size,
-    speed: 0,
-    status: item.status,
-    error: item.error || '',
-    batch: true
-  }))
+  const batchRows = smallFiles.value.map((item) => {
+    const checking = item.status === 'checking'
+    const done = item.status === 'done'
+    return {
+      id: item.id,
+      name: item.file.name,
+      size: item.file.size,
+      // 批量写是一次请求，没有细粒度进度：校验中显示哈希进度，等待 0、上传中 55、完成 100
+      progress: done
+        ? 100
+        : checking
+          ? Math.floor((item.hashProgress || 0) * 100)
+          : item.status === 'uploading'
+            ? 55
+            : 0,
+      uploaded: done ? item.file.size : 0,
+      total: item.file.size,
+      speed: 0,
+      status: item.status,
+      error: item.error || '',
+      batch: true
+    }
+  })
   const tusRows = Object.values(uppy.getState().files).map((file) => {
     const progress = file.progress || {}
     const uploaded = progress.bytesUploaded || 0
     const total = progress.bytesTotal || file.size || 0
+    const hashState = hashStates.value[file.id]
     let status = 'queued'
-    if (file.isGhost) {
+    let percentage = progress.percentage || 0
+    if (hashState) {
+      status = 'checking'
+      percentage = Math.floor((hashState.progress || 0) * 100)
+    } else if (file.isGhost) {
       status = 'ghost'
     } else if (file.error) {
       status = 'error'
@@ -692,7 +856,7 @@ function renderRows() {
       id: file.id,
       name: file.name,
       size: file.size,
-      progress: progress.percentage || 0,
+      progress: percentage,
       uploaded,
       total,
       speed: speedTracker.get(file.id)?.speed || 0,
@@ -700,7 +864,45 @@ function renderRows() {
       error: file.error || ''
     }
   })
-  rows.value = [...batchRows, ...tusRows]
+  const instantRows = instantFiles.value.map((item) => ({
+    id: item.id,
+    name: item.name,
+    size: item.size,
+    progress: 100,
+    uploaded: item.size,
+    total: item.size,
+    speed: 0,
+    status: 'instant',
+    error: '',
+    instant: true
+  }))
+  rows.value = [...batchRows, ...tusRows, ...instantRows]
+}
+
+/**
+ * 按服务端批量导入限额（默认 20 个 / 50MB）把待传小文件切成多批，
+ * 避免一次请求因超过限额被整批拒绝，也避免拼出过大的 multipart 请求。
+ */
+function chunkSmallItems(items) {
+  const maxFiles = Math.max(1, Number(config.value.batchMaxFiles) || 20)
+  const maxBytes = Math.max(1, Number(config.value.batchMaxTotalSize) || 50 * 1024 * 1024)
+  const chunks = []
+  let current = []
+  let bytes = 0
+  for (const item of items) {
+    const size = item.file.size || 0
+    if (current.length && (current.length >= maxFiles || bytes + size > maxBytes)) {
+      chunks.push(current)
+      current = []
+      bytes = 0
+    }
+    current.push(item)
+    bytes += size
+  }
+  if (current.length) {
+    chunks.push(current)
+  }
+  return chunks
 }
 
 /** 扩展名是否在白名单内（服务端还会再校验一次，这里只为提前拦）。 */
@@ -732,13 +934,13 @@ async function uploadSmallBatch(items) {
   try {
     const res = await uploadBatch(form)
     const data = res.data
-    const failedNames = new Set(
-      (data.items || []).filter((x) => !x.success).map((x) => x.fileName)
-    )
-    items.forEach((item) => {
-      if (failedNames.has(item.file.name)) {
+    const results = data.items || []
+    // 按索引回填状态：后端按请求顺序逐项返回，同名文件不会互相覆盖结果
+    items.forEach((item, index) => {
+      const result = results[index]
+      if (!result || !result.success) {
         item.status = 'error'
-        item.error = '上传失败'
+        item.error = result?.message || '上传失败'
       } else {
         item.status = 'done'
       }
@@ -793,7 +995,7 @@ async function loadServerFiles(options = {}) {
  * @param expected 本次成功上传的个数，用于推算目标条数
  * @return 是否在超时前全部出现
  */
-async function waitForServerFiles(expected, timeoutMs = 8000) {
+async function waitForServerFiles(expected, timeoutMs = 30000) {
   const target = serverFiles.value.length + expected
   const deadline = Date.now() + timeoutMs
   syncing.value = true
@@ -837,17 +1039,19 @@ async function removeServerFile(row) {
 }
 
 function progressStatus(row) {
-  if (row.status === 'done') return 'success'
+  if (row.status === 'done' || row.status === 'instant') return 'success'
   if (row.status === 'error') return 'exception'
   return undefined
 }
 
 function statusTag(status) {
   return {
+    checking: 'warning',
     queued: 'info',
     uploading: 'primary',
     paused: 'warning',
     done: 'success',
+    instant: 'success',
     error: 'danger',
     ghost: 'warning'
   }[status] || 'info'
@@ -855,10 +1059,12 @@ function statusTag(status) {
 
 function statusText(status) {
   return {
+    checking: '校验中',
     queued: '等待中',
     uploading: '上传中',
     paused: '已暂停',
     done: '已完成',
+    instant: '秒传完成',
     error: '失败',
     ghost: '需重选'
   }[status] || status
