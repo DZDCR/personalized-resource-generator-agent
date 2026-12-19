@@ -5,6 +5,7 @@ import com.example.learning.common.BizException;
 import com.example.learning.entity.DataChangeLog;
 import com.example.learning.entity.ResourceEntity;
 import com.example.learning.repository.DataChangeLogRepository;
+import com.example.learning.search.ResourceSearchService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
@@ -12,6 +13,7 @@ import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -47,6 +49,8 @@ public class DataChangeLogService {
     private final DataChangeLogRepository changeLogRepository;
     private final ObjectMapper objectMapper;
     private final EntityManager entityManager;
+    /** 可选依赖：日志切片测试不扫描全文检索服务时跳过索引同步。 */
+    private final ObjectProvider<ResourceSearchService> resourceSearchServiceProvider;
 
     // ------------------------------------------------------------------
     // 写入
@@ -175,6 +179,11 @@ public class DataChangeLogService {
         entry.setRestoredAt(Instant.now());
         entry.setRestoredBy(operator);
         changeLogRepository.save(entry);
+
+        // 资源状态回滚后同步刷新进程内索引与 Elasticsearch，避免检索结果与数据库不一致
+        if ("resources".equals(entry.getTableName()) && current instanceof ResourceEntity resource) {
+            resourceSearchServiceProvider.ifAvailable(service -> service.indexAfterCommit(resource));
+        }
 
         log.info("[数据恢复] 变更日志 id={} 已将 {}#{} 的字段 {} 从 {} 恢复为 {} 操作人={}",
                 logId, entry.getTableName(), entry.getRowId(), before.keySet(), currentValues, before, operator);

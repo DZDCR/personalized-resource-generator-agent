@@ -16,6 +16,9 @@ spring:
       api-key: sk-test-not-used
 
 app:
+  search:
+    # 测试环境不依赖外部 Elasticsearch，检索用例走进程内索引
+    elasticsearch-enabled: false
   auth:
     dev-mode: true
     seed-enabled: true

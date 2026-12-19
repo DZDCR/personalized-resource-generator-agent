@@ -1,5 +1,28 @@
+# =============================================================================
+# 构建阶段：在容器内完成 Maven 编译和 Spring Boot repackage。
+# 不再依赖宿主机 target/*.jar，Clone 下来即可 docker compose build。
+# =============================================================================
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /workspace
+
+# 先复制 pom 和镜像源设置，利用层缓存下载依赖；源码变化时无需重新下载
+COPY docker-maven-settings.xml /root/.m2/settings.xml
+COPY pom.xml .
+RUN mvn -B -ntp -DskipTests dependency:go-offline
+
+COPY src ./src
+RUN mvn -B -ntp -DskipTests package
+
+# =============================================================================
+# 运行阶段：只保留 JRE 和可执行 jar，镜像更小。
+# =============================================================================
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY target/*.jar app.jar
+
+ENV TZ=Asia/Shanghai \
+    JAVA_OPTS=""
+
+COPY --from=build /workspace/target/*.jar app.jar
+
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

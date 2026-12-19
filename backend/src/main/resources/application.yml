@@ -13,7 +13,10 @@ spring:
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcTransactionManagerAutoConfiguration
   elasticsearch:
-    uris: http://127.0.0.1:9200
+    uris: ${SPRING_ELASTICSEARCH_URIS:http://127.0.0.1:9200}
+    # ES 不可用时检索要在短时间内回落到进程内索引，不能让请求挂在默认超时上
+    connection-timeout: 2s
+    socket-timeout: 5s
   application:
     name: learning-agent-system
   servlet:
@@ -71,6 +74,17 @@ spring:
           # 课程文档 / 视频脚本等结构化输出较长，显式放宽输出上限，避免正文被截断。
           max-tokens: ${OPENAI_MAX_TOKENS:8192}
 
+
+# MyBatis-Plus 负责字典、动态菜单等配置类数据；JPA 继续负责既有业务实体。
+# 两者共用 spring.datasource，表结构仍由 Flyway 统一维护。
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
 
 # Kafka（KRaft 模式，见 docker/docker-compose.yml）：只承载 learning.event 学习行为事件流。
 # 连接参数全部可用环境变量覆盖；Kafka 未启动时应用仍能正常启动，事件投递降级为告警日志。
@@ -167,6 +181,9 @@ app:
     timeout-sec: 120
 
   search:
+    # 资源全文检索优先走 Elasticsearch；ES 未启动时自动降级到进程内倒排索引，
+    # 保证项目在最小环境（只起 MySQL/Redis 等）下仍然可运行。
+    elasticsearch-enabled: ${SEARCH_ELASTICSEARCH_ENABLED:true}
     # 业务加权：在 BM25 上叠加。默认学生系数 1.0、新近度 0，即保持原有排序。
     boost:
       student: ${SEARCH_BOOST_STUDENT:1.0}

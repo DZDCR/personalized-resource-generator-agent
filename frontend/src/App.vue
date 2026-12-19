@@ -12,50 +12,7 @@
       </div>
 
       <el-menu :default-active="activeMenu" router class="nav-menu" background-color="transparent">
-        <el-menu-item index="/">
-          <span class="nav-dot" />对话学习
-        </el-menu-item>
-        <el-menu-item index="/im">
-          <span class="nav-dot" />班级聊天
-        </el-menu-item>
-        <el-menu-item index="/resources">
-          <span class="nav-dot" />学习资源
-        </el-menu-item>
-        <el-menu-item index="/upload">
-          <span class="nav-dot" />资料上传
-        </el-menu-item>
-        <el-menu-item index="/recommendations">
-          <span class="nav-dot" />个性化推荐
-        </el-menu-item>
-        <el-menu-item index="/path">
-          <span class="nav-dot" />学习路径
-        </el-menu-item>
-        <el-menu-item index="/dashboard">
-          <span class="nav-dot" />效果评估
-        </el-menu-item>
-
-        <el-sub-menu v-if="canViewDashboards" index="dashboards">
-          <template #title>
-            <span class="nav-dot accent" />数据大屏
-          </template>
-          <el-menu-item index="/business-dashboard">业务数据大屏</el-menu-item>
-          <el-menu-item index="/ops">安全运维大屏</el-menu-item>
-        </el-sub-menu>
-
-        <el-menu-item index="/logs">
-          <span class="nav-dot" />日志控制台
-        </el-menu-item>
-
-        <el-sub-menu v-if="auth.hasPerm('rbac:admin')" index="admin">
-          <template #title>
-            <span class="nav-dot accent" />权限中心
-          </template>
-          <el-menu-item v-if="auth.hasPerm('rbac:user:read')" index="/admin/users">用户管理</el-menu-item>
-          <el-menu-item v-if="auth.hasPerm('rbac:role:read')" index="/admin/roles">角色管理</el-menu-item>
-          <el-menu-item v-if="auth.hasPerm('rbac:permission:read')" index="/admin/permissions">权限管理</el-menu-item>
-          <el-menu-item v-if="auth.hasPerm('rbac:constraint:read')" index="/admin/constraints">职责分离约束</el-menu-item>
-          <el-menu-item v-if="auth.hasPerm('rbac:audit:read')" index="/admin/audit">审计日志</el-menu-item>
-        </el-sub-menu>
+        <SidebarMenuItem v-for="menu in menus" :key="menu.id" :menu="menu" />
       </el-menu>
 
       <div class="sidebar-footer">
@@ -114,11 +71,13 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from './stores/authStore'
 import { changePassword } from './api/auth'
+import { getMenus } from './api'
+import SidebarMenuItem from './components/SidebarMenuItem.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -126,9 +85,82 @@ const auth = useAuthStore()
 
 const isPublic = computed(() => Boolean(route.meta.public))
 const title = computed(() => route.meta.title || '对话学习')
-const canViewDashboards = computed(() => auth.hasPerm('system:ops') || auth.hasRole('ROLE_SYS_ADMIN'))
 const activeMenu = computed(() => (route.path.startsWith('/admin') ? route.path : route.path))
 const avatarText = computed(() => (auth.displayName || 'U').slice(0, 1).toUpperCase())
+
+const menus = ref([])
+const canOps = computed(() => auth.hasPerm('system:ops') || auth.hasRole('ROLE_SYS_ADMIN'))
+const canAdmin = computed(() => auth.hasPerm('rbac:admin'))
+
+/**
+ * 后端不可用或菜单接口失败时的兜底，保证登录后的基本导航不丢失。
+ * 正常运行时菜单树来自 /api/menus（可由“菜单管理”动态维护）。
+ */
+const fallbackMenus = computed(() => {
+  const result = [
+    { id: 'chat', name: '对话学习', path: '/' },
+    { id: 'im', name: '班级聊天', path: '/im' },
+    { id: 'resources', name: '学习资源', path: '/resources' },
+    { id: 'upload', name: '资料上传', path: '/upload' },
+    { id: 'recommendations', name: '个性化推荐', path: '/recommendations' },
+    { id: 'path', name: '学习路径', path: '/path' },
+    { id: 'dashboard', name: '效果评估', path: '/dashboard' }
+  ]
+  if (canOps.value) {
+    result.push({
+      id: 'dashboards',
+      name: '数据大屏',
+      children: [
+        { id: 'business-dashboard', name: '业务数据大屏', path: '/business-dashboard' },
+        { id: 'ops', name: '安全运维大屏', path: '/ops' }
+      ]
+    })
+    result.push({ id: 'logs', name: '日志控制台', path: '/logs' })
+  }
+  if (canAdmin.value) {
+    const children = []
+    if (auth.hasPerm('rbac:user:read')) children.push({ id: 'users', name: '用户管理', path: '/admin/users' })
+    if (auth.hasPerm('rbac:role:read')) children.push({ id: 'roles', name: '角色管理', path: '/admin/roles' })
+    if (auth.hasPerm('rbac:permission:read')) children.push({ id: 'permissions', name: '权限管理', path: '/admin/permissions' })
+    if (auth.hasPerm('rbac:constraint:read')) children.push({ id: 'constraints', name: '职责分离约束', path: '/admin/constraints' })
+    if (auth.hasPerm('rbac:audit:read')) children.push({ id: 'audit', name: '审计日志', path: '/admin/audit' })
+    if (canOps.value) {
+      children.push({ id: 'menus', name: '菜单管理', path: '/admin/menus' })
+      children.push({ id: 'dictionaries', name: '字典管理', path: '/admin/dictionaries' })
+    }
+    if (children.length) result.push({ id: 'admin', name: '权限中心', children })
+  }
+  return result
+})
+
+async function loadMenus() {
+  if (!auth.isLoggedIn) {
+    menus.value = []
+    return
+  }
+  try {
+    const res = await getMenus()
+    const data = res?.data || []
+    menus.value = data.length ? data : fallbackMenus.value
+  } catch {
+    menus.value = fallbackMenus.value
+  }
+}
+
+watch(() => auth.isLoggedIn, (loggedIn) => {
+  if (loggedIn) loadMenus()
+  else menus.value = []
+})
+watch(() => auth.permissions.join(','), () => {
+  if (auth.isLoggedIn) loadMenus()
+})
+onMounted(() => {
+  loadMenus()
+  window.addEventListener('menu-changed', loadMenus)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('menu-changed', loadMenus)
+})
 
 const passwordDialog = ref(false)
 const changingPassword = ref(false)

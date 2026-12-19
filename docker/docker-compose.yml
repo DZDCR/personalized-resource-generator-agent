@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   mysql:
     image: mysql:8.0
@@ -100,6 +98,28 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
+  # ------------------------------------------------------------------
+  # Elasticsearch：资源全文检索（索引 learning_resources）
+  # 开发环境关闭安全认证，内存限制 512MB；生产应启用 xpack.security 并使用密码。
+  # ------------------------------------------------------------------
+  elasticsearch:
+    image: elasticsearch:8.13.4
+    container_name: learning-elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
   rustfs:
     image: rustfs/rustfs:latest
     container_name: learning-rustfs
@@ -197,6 +217,7 @@ services:
         condition: service_healthy
 
   backend:
+    image: learning-backend:local
     build:
       context: ../backend
       dockerfile: ../docker/Dockerfile.backend
@@ -209,28 +230,121 @@ services:
       SPRING_NEO4J_AUTHENTICATION_USERNAME: neo4j
       SPRING_NEO4J_AUTHENTICATION_PASSWORD: learning123
       SPRING_RABBITMQ_HOST: rabbitmq
+      # 队列指标/运维大屏通过 RabbitMQ Management API 读取，Docker 内必须指向 rabbitmq 服务
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
+      RABBITMQ_USERNAME: learning
+      RABBITMQ_PASSWORD: learning123
       SPRING_DATA_REDIS_HOST: redis
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
       APP_QDRANT_HOST: qdrant
+      # RustFS / tusd 在容器网络内的地址；否则后端会连容器内 localhost:9000 导致上传失败
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_BUCKET: ${RUSTFS_BUCKET:-learning-uploads}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      RUSTFS_REGION: ${RUSTFS_REGION:-us-east-1}
+      TUSD_BASE_URL: http://tusd:1080
+      UPLOAD_SIGNING_KEY: ${UPLOAD_SIGNING_KEY:-dev-only-change-me-please-32bytes}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       UPLOAD_HOOK_SECRET: ${UPLOAD_HOOK_SECRET:-dev-only-hook-secret-change-me}
+      # 第一个实例负责初始化种子数据
+      AUTH_SEED_ENABLED: "true"
+      # 空库首次启动也写入演示资源，避免资源检索/大屏首次演示为空
+      APP_RESOURCE_SEED_DEMO: "true"
+      JAVA_OPTS: "${BACKEND_JAVA_OPTS:--Xms256m -Xmx512m}"
     ports:
-      - "8080:8080"
+      - "${BACKEND_HOST_PORT:-8080}:8080"
     depends_on:
       mysql:
         condition: service_healthy
       kafka:
         condition: service_healthy
+    healthcheck:
+      # 使用公开健康接口，避免 RabbitMQ/Neo4j 尚未就绪时误判容器不健康
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/ops/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+
+  # Nginx upstream 的第二个后端实例。会话粘滞由 nginx ip_hash 保证；
+  # 第二个实例不再重复初始化 RBAC / 示例群聊，避免首次启动时并发写入种子数据。
+  backend2:
+    image: learning-backend:local
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile.backend
+    container_name: learning-backend-2
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/learning?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+      SPRING_DATASOURCE_USERNAME: learning
+      SPRING_DATASOURCE_PASSWORD: learning123
+      SPRING_NEO4J_URI: bolt://neo4j:7687
+      SPRING_NEO4J_AUTHENTICATION_USERNAME: neo4j
+      SPRING_NEO4J_AUTHENTICATION_PASSWORD: learning123
+      SPRING_RABBITMQ_HOST: rabbitmq
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
+      RABBITMQ_USERNAME: learning
+      RABBITMQ_PASSWORD: learning123
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
+      APP_QDRANT_HOST: qdrant
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_BUCKET: ${RUSTFS_BUCKET:-learning-uploads}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      RUSTFS_REGION: ${RUSTFS_REGION:-us-east-1}
+      TUSD_BASE_URL: http://tusd:1080
+      UPLOAD_SIGNING_KEY: ${UPLOAD_SIGNING_KEY:-dev-only-change-me-please-32bytes}
+      UPLOAD_HOOK_SECRET: ${UPLOAD_HOOK_SECRET:-dev-only-hook-secret-change-me}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      AUTH_SEED_ENABLED: "false"
+      APP_IM_SEED_DEMO: "false"
+      APP_RESOURCE_SEED_DEMO: "false"
+      JAVA_OPTS: "${BACKEND_JAVA_OPTS:--Xms256m -Xmx512m}"
+    expose:
+      - "8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # ------------------------------------------------------------------
+  # API 网关：演示 Redis 令牌桶限流（独立入口 8088），前端仍可直接访问 Nginx。
+  # 压测示例：for i in {1..30}; do curl -o /dev/null -s -w '%{http_code}\n' \
+  #   http://localhost:8088/api/ops/health; done
+  # ------------------------------------------------------------------
+  gateway:
+    image: learning-gateway:local
+    build:
+      context: ../gateway
+      dockerfile: ../docker/Dockerfile.gateway
+    container_name: learning-gateway
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      BACKEND_URI: http://backend:8080
+      JAVA_OPTS: "${GATEWAY_JAVA_OPTS:--Xms128m -Xmx256m}"
+    ports:
+      - "${GATEWAY_HOST_PORT:-8088}:8088"
+    depends_on:
+      redis:
+        condition: service_started
+      backend:
+        condition: service_healthy
 
   frontend:
+    image: learning-frontend:local
     build:
       context: ../frontend
       dockerfile: ../docker/Dockerfile.frontend
     container_name: learning-frontend
     ports:
-      - "80:80"
+      - "${FRONTEND_HOST_PORT:-80}:80"
     depends_on:
       - backend
+      - backend2
 
 volumes:
   mysql_data:
@@ -238,6 +352,7 @@ volumes:
   kafka_data:
   neo4j_data:
   qdrant_data:
+  es_data:
   # rustfs 服务声明了 4 个数据卷（RUSTFS_VOLUMES=/data/rustfs{0...3}），
   # 这里必须逐一列出，否则 compose 会报 "undefined volume rustfs_data_0" 直接拒绝启动
   rustfs_data_0:

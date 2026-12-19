@@ -27,7 +27,7 @@ const routes = [
     component: () => import('../views/OpsMonitor.vue'),
     meta: { requiresAuth: true, permission: 'system:ops', title: '安全运维大屏' }
   },
-  { path: '/logs', name: 'logs', component: () => import('../views/LogConsole.vue'), meta: { requiresAuth: true, title: '日志控制台' } },
+  { path: '/logs', name: 'logs', component: () => import('../views/LogConsole.vue'), meta: { requiresAuth: true, permission: 'system:ops', title: '日志控制台' } },
 
   {
     path: '/admin',
@@ -64,6 +64,18 @@ const routes = [
         name: 'admin-audit',
         component: () => import('../views/admin/Audit.vue'),
         meta: { permission: 'rbac:audit:read', title: '审计日志' }
+      },
+      {
+        path: 'menus',
+        name: 'admin-menus',
+        component: () => import('../views/admin/Menus.vue'),
+        meta: { permission: 'system:ops', title: '菜单管理' }
+      },
+      {
+        path: 'dictionaries',
+        name: 'admin-dictionaries',
+        component: () => import('../views/admin/Dictionaries.vue'),
+        meta: { permission: 'system:ops', title: '字典管理' }
       }
     ]
   },

@@ -25,7 +25,7 @@ set "MYSQL_PORT=%MYSQL_HOST_PORT%"
 set "SPRING_DATA_REDIS_PORT=%REDIS_HOST_PORT%"
 echo  mysql %MYSQL_PORT% / redis %REDIS_HOST_PORT% / rabbitmq 5672
 echo  kafka 9092 (KRaft, learning.event)
-echo  neo4j 7687 / qdrant 6333 / rustfs 9000 / tusd 1080
+echo  neo4j 7687 / qdrant 6333 / elasticsearch 9200 / rustfs 9000 / tusd 1080
 echo ========================================
 echo.
 
@@ -36,7 +36,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-docker compose -f docker\docker-compose.yml up -d mysql redis rabbitmq kafka neo4j qdrant rustfs tusd
+docker compose -f docker\docker-compose.yml up -d mysql redis rabbitmq kafka neo4j qdrant elasticsearch rustfs tusd
 if errorlevel 1 (
   echo [ERROR] docker compose failed.
   pause
@@ -44,8 +44,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo Waiting for %MYSQL_PORT% / %REDIS_HOST_PORT% / 9092 / 9000 / 1080 ...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-ports.ps1" -Ports %MYSQL_PORT%,%REDIS_HOST_PORT%,9092,9000,1080
+echo Waiting for %MYSQL_PORT% / %REDIS_HOST_PORT% / 9092 / 9200 / 9000 / 1080 ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-ports.ps1" -Ports %MYSQL_PORT%,%REDIS_HOST_PORT%,9092,9200,9000,1080
 
 echo.
 echo ========================================

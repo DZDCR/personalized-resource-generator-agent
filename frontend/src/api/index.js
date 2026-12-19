@@ -222,3 +222,65 @@ export function getMqMetricsHistory(params) {
 export function getSamplerStatus() {
   return request.get('/ops/mq/metrics/sampler')
 }
+
+// ---------------------------------------------------------------------------
+// 动态菜单与数据字典（MyBatis-Plus 维护的配置数据）
+// ---------------------------------------------------------------------------
+
+/** 当前登录用户可见的动态菜单树 */
+export function getMenus() {
+  return request.get('/menus', { silent: true })
+}
+
+/** 读取某个字典类型的启用项，例如 difficulty / resource_type */
+export function getDictionaryItems(typeCode) {
+  return request.get(`/dict/${encodeURIComponent(typeCode)}`)
+}
+
+export function listDictTypes() {
+  return request.get('/admin/dictionaries')
+}
+
+export function createDictType(payload) {
+  return request.post('/admin/dictionaries', payload)
+}
+
+export function updateDictType(id, payload) {
+  return request.put(`/admin/dictionaries/${id}`, payload)
+}
+
+export function deleteDictType(id) {
+  return request.delete(`/admin/dictionaries/${id}`)
+}
+
+export function listDictItems(typeCode) {
+  return request.get(`/admin/dictionaries/${encodeURIComponent(typeCode)}/items`)
+}
+
+export function createDictItem(typeCode, payload) {
+  return request.post(`/admin/dictionaries/${encodeURIComponent(typeCode)}/items`, payload)
+}
+
+export function updateDictItem(id, payload) {
+  return request.put(`/admin/dictionaries/items/${id}`, payload)
+}
+
+export function deleteDictItem(id) {
+  return request.delete(`/admin/dictionaries/items/${id}`)
+}
+
+export function listAdminMenus() {
+  return request.get('/admin/menus')
+}
+
+export function createAdminMenu(payload) {
+  return request.post('/admin/menus', payload)
+}
+
+export function updateAdminMenu(id, payload) {
+  return request.put(`/admin/menus/${id}`, payload)
+}
+
+export function deleteAdminMenu(id) {
+  return request.delete(`/admin/menus/${id}`)
+}

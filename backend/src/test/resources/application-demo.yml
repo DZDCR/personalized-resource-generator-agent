@@ -27,6 +27,9 @@ spring:
 server:
   port: 8080
 app:
+  search:
+    # 测试不依赖外部 Elasticsearch，保证用例可重复
+    elasticsearch-enabled: false
   im:
     seed-demo: true
 logging:

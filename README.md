@@ -15,6 +15,11 @@
 | **业务数据大屏（管理员）** | 学生 / 资源 / 画像 / 题库 / 评估 / 路径 / 聊天 / 任务的真实数据聚合，仅 `system:ops` 权限可见 | 可用 |
 | **安全运维大屏（管理员）** | 前端 `/ops`，管理员专属；RabbitMQ 队列调度、Redis 令牌桶、登录失败与锁定、最近安全审计，实时 SSE 更新 | 可用 |
 | 实时聊天 | 课程群 / 私聊、WebSocket 实时收发、离线补拉、未读与多端同步 | MVP 可用 |
+| **动态菜单** | 菜单树存储在 `sys_menu`，MyBatis-Plus 维护，按用户权限动态渲染侧边栏 | 可用 |
+| **数据字典** | `sys_dict_type` / `sys_dict_item` 维护资源类型、难度、状态等枚举，管理端可增删改 | 可用 |
+| **Elasticsearch 资源检索** | 资源写入后同步索引到 ES，中文 cjk 分词、筛选、排序与分页；ES 不可用时自动降级到内存倒排索引 | 可用 |
+| **网关限流** | `gateway` 独立服务（8088），Spring Cloud Gateway + Redis 令牌桶，支持按用户/IP 限流 | 可用 |
+| **Nginx 负载均衡** | 前端 Nginx 配置 `upstream learning_backend`，双后端实例 + `ip_hash` 会话粘滞 | 可用 |
 
 ## RBAC3 权限模块预览
 
@@ -39,9 +44,11 @@
 
 ## 技术栈
 
-- 后端：Java 21 + Spring Boot 3.3 + Spring Security（JWT / Method Security）+ Spring AI + Spring Data JPA + Qdrant + Neo4j + Redis + RabbitMQ
+- 后端：Java 21 + Spring Boot 3.3 + Spring Security（JWT / Method Security）+ Spring AI + Spring Data JPA + **MyBatis-Plus** + Qdrant + Neo4j + **Elasticsearch** + Redis + RabbitMQ
 - 前端：Vue3 + Vite + Pinia + Element Plus + WebSocket（进度推送 + 实时聊天）
-- 基础设施：MySQL 8.0 / Redis / RabbitMQ / Neo4j / Qdrant（docker-compose 一键启动）
+- 网关：Spring Cloud Gateway + Redis 令牌桶限流（端口 8088）
+- 基础设施：MySQL 8.0 / Redis / RabbitMQ / Neo4j / Qdrant / Elasticsearch / RustFS / tusd（docker-compose 一键启动）
+- 部署：多阶段 Dockerfile + Nginx upstream 双后端负载均衡 + 可导出离线镜像 tar
 
 ## 快速开始
 
@@ -102,9 +109,7 @@ FLUSH PRIVILEGES;
 docker compose -f docker/docker-compose.yml up -d mysql
 ```
 
-应用启动时会通过 **Flyway** 执行
-[V1__init_mysql.sql](<D:/deepseek/personalized-resource-generator-agent/backend/src/main/resources/db/migration/V1__init_mysql.sql>)
-自动建表；JPA 的 `ddl-auto` 已设为 `none`，不再由 Hibernate 生成 DDL。
+应用启动时会通过 **Flyway** 执行 `backend/src/main/resources/db/migration/` 下的 V1–V8 迁移脚本自动建表；JPA 的 `ddl-auto` 已设为 `none`，不再由 Hibernate 生成 DDL。
 
 ### 一键启动聊天演示（需本地 MySQL）
 
@@ -135,8 +140,8 @@ start-all.bat
 start-infra.bat
 ```
 
-> 这两个脚本会拉起 **mysql / redis / rabbitmq / neo4j / qdrant / rustfs / tusd** 七个容器，
-> 并用端口探测等待就绪（不再靠固定 sleep）。
+> 这两个脚本会拉起 **mysql / redis / rabbitmq / kafka / neo4j / qdrant / elasticsearch / rustfs / tusd** 容器，
+> 并用端口探测等待就绪（不再靠固定 sleep）。`start-all.bat` 还会额外启动后端、前端和网关（8088）。
 > `rustfs` 与 `tusd` 是文件上传的必需项，漏掉会出现「小文件能传、大文件传一半失败」，
 > 且后端日志里查不到任何 tus 记录 —— 因为 tus 由浏览器直连 tusd，不经过后端。
 >
@@ -147,8 +152,8 @@ start-infra.bat
 ### 方式二：手动启动
 
 ```bash
-# 1. 启动基础设施（注意包含 rustfs 与 tusd）
-docker compose -f docker/docker-compose.yml up -d mysql redis rabbitmq neo4j qdrant rustfs tusd
+# 1. 启动基础设施（注意包含 elasticsearch、rustfs 与 tusd）
+docker compose -f docker/docker-compose.yml up -d mysql redis rabbitmq kafka neo4j qdrant elasticsearch rustfs tusd
 
 # 2. 配置环境变量
 export OPENAI_API_KEY=sk-xxxx   # 你的 OpenAI 或兼容 API Key
@@ -226,10 +231,28 @@ npm run dev
 ### Docker 完整部署
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d
-# 前端: http://localhost:80
-# 后端: http://localhost:8080
+# 多阶段构建后端/网关镜像，并启动双后端 + Nginx + Elasticsearch + 网关
+docker compose -f docker/docker-compose.yml up -d --build
+
+# 前端（Nginx upstream 负载均衡）: http://localhost:80
+# 后端实例 1: http://localhost:8080
+# 后端实例 2: 仅容器内 backend2:8080，由 Nginx 转发
+# 网关限流入口: http://localhost:8088
+# 验证限流：连续请求 30 次，桶容量 20，预期出现 429
+for i in $(seq 1 30); do
+  curl -o /dev/null -s -w '%{http_code}\n' http://localhost:8088/api/ops/health
+done
+
+# 离线部署：在可联网机器导出镜像，在目标机器加载
+docker save -o offline/learning-system-images.tar $(docker compose -f docker/docker-compose.yml images -q | sort -u)
+docker load -i offline/learning-system-images.tar
 ```
+
+> Nginx `upstream learning_backend` 使用 `ip_hash` 做会话粘滞：验证码、上传会话、
+> 聊天历史等仍有进程内状态，先保证单客户端逻辑不中断；不同客户端可分布到两个后端实例。
+>
+> 后端 Dockerfile 已改为 Maven 多阶段构建，不再要求先手工生成 `target/*.jar`；
+> 网关 Dockerfile 同样多阶段构建。离线镜像说明见 [部署与负载均衡](docs/deployment-load-balancing.md)。
 
 ## 文档索引
 
@@ -242,6 +265,8 @@ docker compose -f docker/docker-compose.yml up -d
 | [RBAC3 设计](docs/rbac3-design.md) | 认证流程、RBAC0/1/2 模型、SSD/DSD、API、演示账号、作业对照 |
 | [Git 协作规范](docs/git-guide.md) | 分支模型、提交规范、PR 规范、工作流示例 |
 | [实时聊天接口](docs/im-api.md) | 聊天数据模型、REST API、WebSocket 协议与演示方式 |
+| [部署与负载均衡](docs/deployment-load-balancing.md) | 多阶段构建、Nginx upstream、双后端、网关限流、离线镜像 tar |
+| [动态菜单与数据字典](docs/dynamic-menu-dictionary.md) | MyBatis-Plus 数据模型、菜单权限过滤、字典接口与前端管理页 |
 | [成文标准](docs/成文标准.md) | 五类文档的质量要求与评分对照表 |
 
 ## 目录结构
@@ -286,7 +311,7 @@ learning-agent-system/
 │           ├── application-demo.yml     # 聊天演示：MySQL + 自动种子数据
 │           ├── application-rbac-demo.yml# RBAC3 独立演示配置（MySQL）
 │           ├── db/migration/             # Flyway MySQL 建表/迁移 SQL
-│           │   └── V1__init_mysql.sql   # 全部表结构
+│           │   └── V1–V8__*.sql         # 全部表结构
 │           └── prompt/                  # 9 个 Prompt 模板（.md，支持热更新）
 │
 ├── frontend/                            # Vue3 + Vite 前端

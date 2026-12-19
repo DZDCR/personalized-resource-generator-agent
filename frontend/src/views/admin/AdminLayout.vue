@@ -45,6 +45,8 @@
         <el-tab-pane v-if="auth.hasPerm('rbac:permission:read')" label="权限管理" name="/admin/permissions" />
         <el-tab-pane v-if="auth.hasPerm('rbac:constraint:read')" label="职责分离约束" name="/admin/constraints" />
         <el-tab-pane v-if="auth.hasPerm('rbac:audit:read')" label="审计日志" name="/admin/audit" />
+        <el-tab-pane v-if="auth.hasPerm('system:ops')" label="菜单管理" name="/admin/menus" />
+        <el-tab-pane v-if="auth.hasPerm('system:ops')" label="字典管理" name="/admin/dictionaries" />
       </el-tabs>
 
       <div class="tab-body">

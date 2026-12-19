@@ -6,6 +6,7 @@ import com.example.learning.dto.response.ResourceSuggestion;
 import com.example.learning.entity.ResourceEntity;
 import com.example.learning.entity.ResourceEntity.ResourceType;
 import com.example.learning.repository.ResourceRepository;
+import com.example.learning.search.es.ElasticsearchResourceIndex;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,10 @@ public class ResourceSearchService {
     private final ResourceRepository resourceRepository;
     private final ResourceIndex resourceIndex;
     private final ObjectMapper objectMapper;
+    private final ElasticsearchResourceIndex elasticsearchIndex;
+
+    /** ES 索引是否落后于数据库；ES 不可用时置真，恢复后全量重建。 */
+    private volatile boolean esDirty = true;
 
     /** 写索引失败待补偿的资源 id；进程内可见，重启后由全量重建兜底。 */
     private final Set<Long> pendingReindex = ConcurrentHashMap.newKeySet();
@@ -62,14 +67,12 @@ public class ResourceSearchService {
         rebuild();
     }
 
-    /** 从数据库全量重建索引。 */
+    /** 从数据库全量重建索引（进程内倒排索引 + Elasticsearch）。 */
     public void rebuild() {
         try {
-            List<SearchDocument> documents = resourceRepository.findAll().stream()
-                    .map(this::toDocument)
-                    .filter(Objects::nonNull)
-                    .toList();
+            List<SearchDocument> documents = loadAllDocuments();
             resourceIndex.indexAll(documents);
+            esDirty = !elasticsearchIndex.rebuild(documents);
             pendingReindex.clear();
             log.info("全文索引重建完成：{} 篇资源", documents.size());
         } catch (Exception e) {
@@ -79,6 +82,13 @@ public class ResourceSearchService {
             // 无论成功失败都放行，避免检索线程被永久阻塞
             indexReady.countDown();
         }
+    }
+
+    private List<SearchDocument> loadAllDocuments() {
+        return resourceRepository.findAll().stream()
+                .map(this::toDocument)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     /** 等待启动重建完成；已就绪时直接返回，无额外开销。 */
@@ -125,9 +135,13 @@ public class ResourceSearchService {
         try {
             resourceIndex.index(document);
             pendingReindex.remove(entity.getId());
+            if (!elasticsearchIndex.index(document)) {
+                esDirty = true;
+            }
         } catch (Exception e) {
             // 记录失败 id，交给定时补偿；进程重启时还有全量重建兜底
             pendingReindex.add(entity.getId());
+            esDirty = true;
             log.warn("资源 {} 写入全文索引失败，已加入待补偿队列", entity.getId(), e);
         }
     }
@@ -148,6 +162,26 @@ public class ResourceSearchService {
         }
         if (!pendingReindex.isEmpty()) {
             log.warn("仍有 {} 条资源未写入全文索引，等待下次补偿", pendingReindex.size());
+        }
+    }
+
+    /** ES 不可用期间数据库继续新增资源；恢复后补建 ES 索引。 */
+    @Scheduled(fixedDelayString = "${app.search.es-sync-interval-ms:60000}",
+            initialDelayString = "${app.search.es-sync-initial-delay-ms:30000}")
+    public void syncElasticsearchWhenDirty() {
+        if (!esDirty) {
+            return;
+        }
+        try {
+            if (!elasticsearchIndex.isAvailable()) {
+                return;
+            }
+            if (elasticsearchIndex.rebuild(loadAllDocuments())) {
+                esDirty = false;
+                log.info("Elasticsearch 索引已与数据库重新同步");
+            }
+        } catch (Exception e) {
+            log.warn("Elasticsearch 索引补偿同步失败", e);
         }
     }
 
@@ -176,8 +210,19 @@ public class ResourceSearchService {
                                          String sort, String cursor, int size, Long studentId) {
         awaitIndexReady();
         String mode = "latest".equalsIgnoreCase(sort) ? "latest" : "relevance";
+        ResourceType typeFilter = parseType(type);
+        if (elasticsearchIndex.isAvailable()) {
+            try {
+                return searchWithElasticsearch(keyword, typeFilter, blankToNull(difficulty),
+                        mode, cursor, size, studentId);
+            } catch (Exception e) {
+                esDirty = true;
+                log.warn("Elasticsearch 检索失败，已降级到进程内倒排索引：{}", e.getMessage());
+            }
+        }
+
         ResourceIndex.QueryFilter filter = new ResourceIndex.QueryFilter(
-                parseType(type), blankToNull(difficulty), studentId);
+                typeFilter, blankToNull(difficulty), studentId);
         List<String> terms = TextTokenizer.distinctTokens(keyword);
         ResourceIndex.Cursor decoded = decodeCursor(cursor, mode);
         ResourceIndex.Page page = resourceIndex.search(terms, filter, mode, decoded, size);
@@ -197,6 +242,29 @@ public class ResourceSearchService {
         );
     }
 
+    private ResourceSearchResponse searchWithElasticsearch(String keyword, ResourceType type,
+                                                            String difficulty, String mode, String cursor,
+                                                            int size, Long studentId) {
+        int offset = decodeElasticsearchOffset(cursor, mode);
+        ElasticsearchResourceIndex.EsPage page = elasticsearchIndex.search(
+                keyword, type, difficulty, studentId, mode, offset, size);
+        List<String> matchedTerms = TextTokenizer.distinctTokens(keyword);
+        List<ResourceSearchItem> items = page.hits().stream()
+                .map(hit -> {
+                    ResourceEntity entity = resourceRepository.findById(hit.id()).orElse(null);
+                    SearchDocument document = toDocument(entity);
+                    return document == null ? null
+                            : toItem(document, hit.score(), keyword, matchedTerms);
+                })
+                .filter(Objects::nonNull)
+                .toList();
+        String nextCursor = offset + size < page.total()
+                ? encodeElasticsearchCursor(mode, offset + size) : null;
+        String didYouMean = page.total() == 0 ? closestSuggestion(keyword) : null;
+        return new ResourceSearchResponse(items, page.total(), nextCursor, didYouMean,
+                page.tookMs(), size);
+    }
+
     public List<ResourceSuggestion> suggest(String prefix, int limit) {
         awaitIndexReady();
         return resourceIndex.suggest(prefix, limit).stream()
@@ -209,7 +277,15 @@ public class ResourceSearchService {
         if (document == null) {
             return null;
         }
-        List<String> needles = SearchHighlighter.mergeNeedles(keyword, hit.matchedTerms());
+        SearchDocument searchDocument = new SearchDocument(
+                document.id(), document.type(), document.topic(), document.difficulty(),
+                document.studentId(), document.createdAt(), document.contentText());
+        return toItem(searchDocument, hit.score(), keyword, hit.matchedTerms());
+    }
+
+    private ResourceSearchItem toItem(SearchDocument document, double score, String keyword,
+                                      List<String> matchedTerms) {
+        List<String> needles = SearchHighlighter.mergeNeedles(keyword, matchedTerms);
         String topicHighlight = SearchHighlighter.highlight(document.topic(), needles);
         String snippet;
         if (keyword == null || keyword.isBlank()) {
@@ -219,7 +295,7 @@ public class ResourceSearchService {
             }
             snippet = SearchHighlighter.highlight(preview, List.of());
         } else {
-            snippet = SearchHighlighter.snippet(document.contentText(), keyword, hit.matchedTerms(), SNIPPET_RADIUS);
+            snippet = SearchHighlighter.snippet(document.contentText(), keyword, matchedTerms, SNIPPET_RADIUS);
             if (snippet.isBlank()) {
                 snippet = topicHighlight;
             }
@@ -232,7 +308,7 @@ public class ResourceSearchService {
                 snippet,
                 document.difficulty(),
                 document.createdAt(),
-                Math.round(hit.score() * 1000) / 1000.0
+                Math.round(score * 1000) / 1000.0
         );
     }
 
@@ -322,6 +398,28 @@ public class ResourceSearchService {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static String encodeElasticsearchCursor(String mode, int offset) {
+        String raw = "es|" + mode + "|" + offset;
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static int decodeElasticsearchOffset(String token, String mode) {
+        if (token == null || token.isBlank()) {
+            return 0;
+        }
+        try {
+            String raw = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
+            String[] parts = raw.split("\\|");
+            if (parts.length == 3 && "es".equals(parts[0]) && mode.equals(parts[1])) {
+                return Math.max(0, Integer.parseInt(parts[2]));
+            }
+        } catch (RuntimeException ignored) {
+            // 旧的内存索引游标或非法游标都按第一页处理
+        }
+        return 0;
     }
 
     private static String encodeCursor(ResourceIndex.Cursor cursor, String mode) {

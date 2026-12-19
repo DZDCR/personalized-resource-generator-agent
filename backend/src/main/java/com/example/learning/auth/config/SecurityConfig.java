@@ -101,6 +101,11 @@ public class SecurityConfig {
                                 "/api/ops/health",
                                 "/error").permitAll()
                         .requestMatchers("/api/auth/**", "/api/admin/**", "/api/im/**", "/api/ops/**").authenticated()
+                        // 动态菜单、字典读取：登录用户即可访问
+                        .requestMatchers("/api/menus", "/api/menus/**", "/api/dict/**").authenticated()
+                        // 日志控制台、操作日志与数据恢复只对系统管理员开放
+                        .requestMatchers("/api/logs/**", "/api/operation-logs/**", "/api/data-changes/**")
+                        .hasAnyAuthority("system:ops", "ROLE_SYS_ADMIN")
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
