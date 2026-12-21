@@ -84,8 +84,8 @@
 
 <script setup>
 import { computed, onMounted } from 'vue'
-import { useAssessmentStore } from '../stores/assessmentStore'
-import StatePanel from '../components/StatePanel.vue'
+import { useAssessmentStore } from '../../stores/assessmentStore'
+import StatePanel from '../../components/StatePanel.vue'
 
 const assessmentStore = useAssessmentStore()
 

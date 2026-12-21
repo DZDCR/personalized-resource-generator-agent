@@ -199,8 +199,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useAuthStore } from '../stores/authStore'
-import { useImStore } from '../stores/imStore'
+import { useAuthStore } from '../../stores/authStore'
+import { useImStore } from '../../stores/imStore'
 
 const auth = useAuthStore()
 const im = useImStore()

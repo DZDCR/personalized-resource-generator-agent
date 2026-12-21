@@ -72,9 +72,9 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { usePathStore } from '../stores/pathStore'
-import PathTimeline from '../components/PathTimeline.vue'
-import StatePanel from '../components/StatePanel.vue'
+import { usePathStore } from '../../stores/pathStore'
+import PathTimeline from '../../components/PathTimeline.vue'
+import StatePanel from '../../components/StatePanel.vue'
 
 const pathStore = usePathStore()
 const target = ref('')

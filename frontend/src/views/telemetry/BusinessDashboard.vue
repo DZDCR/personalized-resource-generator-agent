@@ -261,9 +261,9 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { getBusinessDashboard } from '../api'
-import { openSse } from '../api/sse'
-import { tokenStore } from '../api/token'
+import { getBusinessDashboard } from '../../api'
+import { openSse } from '../../api/sse'
+import { tokenStore } from '../../api/token'
 
 const data = ref(null)
 const loading = ref(false)

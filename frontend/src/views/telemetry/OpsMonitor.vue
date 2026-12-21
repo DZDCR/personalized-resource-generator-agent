@@ -293,9 +293,9 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { getMqMetricsHistory, getSamplerStatus, getSecurityMetrics } from '../api'
-import { openSse } from '../api/sse'
-import { tokenStore } from '../api/token'
+import { getMqMetricsHistory, getSamplerStatus, getSecurityMetrics } from '../../api'
+import { openSse } from '../../api/sse'
+import { tokenStore } from '../../api/token'
 
 const CHANNEL_MAIN = 'learning.resource.generate.queue'
 const CHANNEL_RETRY = 'learning.resource.generate.retry.queue'

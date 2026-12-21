@@ -171,8 +171,8 @@ import {
   getUploadConfig,
   listUploadFiles,
   uploadBatch
-} from '../api/upload'
-import { fileSha256 } from '../utils/sha256'
+} from '../../api/filestore'
+import { fileSha256 } from '../../utils/sha256'
 
 // 身份由服务端会话（HttpOnly Cookie）决定，前端不再声明 studentId。
 // 申请凭证时后端回传该会话的 studentId，仅用于写入 tus 元数据。

@@ -310,9 +310,9 @@ import {
   runDemoScenario,
   throwDemoException,
   writeDemoLog
-} from '../api'
-import { openSse } from '../api/sse'
-import { tokenStore } from '../api/token'
+} from '../../api'
+import { openSse } from '../../api/sse'
+import { tokenStore } from '../../api/token'
 
 const LEVELS = ['DEBUG', 'INFO', 'WARN', 'ERROR']
 const WEIGHT = { DEBUG: 10, INFO: 20, WARN: 30, ERROR: 40 }

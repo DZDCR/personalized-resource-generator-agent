@@ -328,13 +328,13 @@ import {
   searchResources,
   submitQuiz,
   suggestResources
-} from '../api'
-import { useResourceStore } from '../stores/resourceStore'
-import StatePanel from '../components/StatePanel.vue'
-import WsProgress from '../components/WsProgress.vue'
-import QuizCard from '../components/QuizCard.vue'
-import MindmapViewer from '../components/MindmapViewer.vue'
-import CodeBlock from '../components/CodeBlock.vue'
+} from '../../api'
+import { useResourceStore } from '../../stores/resourceStore'
+import StatePanel from '../../components/StatePanel.vue'
+import WsProgress from '../../components/WsProgress.vue'
+import QuizCard from '../../components/QuizCard.vue'
+import MindmapViewer from '../../components/MindmapViewer.vue'
+import CodeBlock from '../../components/CodeBlock.vue'
 
 const resourceStore = useResourceStore()
 const route = useRoute()

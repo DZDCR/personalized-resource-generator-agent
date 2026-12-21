@@ -121,9 +121,9 @@ import {
   recordLearningEvent,
   refreshRecommendations,
   submitRecommendationFeedback
-} from '../api'
-import { useAuthStore } from '../stores/authStore'
-import StatePanel from '../components/StatePanel.vue'
+} from '../../api'
+import { useAuthStore } from '../../stores/authStore'
+import StatePanel from '../../components/StatePanel.vue'
 
 const auth = useAuthStore()
 const router = useRouter()

@@ -5,7 +5,7 @@ import { useAuthStore } from './authStore'
 
 export const useChatStore = defineStore('chat', () => {
   const auth = useAuthStore()
-  /** 当前登录学生（管理员/教师可切换演示身份） */
+  /** 当前登录账号绑定的学生档案 */
   const studentId = computed(() => auth.studentId)
   const profile = ref(null)
   const messages = ref([])
@@ -15,6 +15,9 @@ export const useChatStore = defineStore('chat', () => {
   const profileError = ref('')
   const lastQuestion = ref('')
   const lastMode = ref('CHAT')
+  // 请求序号用于丢弃“账号切换前发出的旧请求”，避免旧账号的画像回复覆盖新账号。
+  let profileRequestSeq = 0
+  let replyRequestSeq = 0
 
   function profileComplete() {
     return profile.value?.meta?.profile_complete === true
@@ -25,15 +28,21 @@ export const useChatStore = defineStore('chat', () => {
       profileError.value = '当前账号未绑定学生档案'
       return
     }
+    const requestedId = studentId.value
+    const seq = ++profileRequestSeq
     profileLoading.value = true
     profileError.value = ''
     try {
-      const res = await getProfile(studentId.value)
+      const res = await getProfile(requestedId)
+      if (seq !== profileRequestSeq || studentId.value !== requestedId) return
       profile.value = res.data
     } catch (e) {
+      if (seq !== profileRequestSeq || studentId.value !== requestedId) return
       profileError.value = e?.message || '画像加载失败'
     } finally {
-      profileLoading.value = false
+      if (seq === profileRequestSeq) {
+        profileLoading.value = false
+      }
     }
   }
 
@@ -50,6 +59,8 @@ export const useChatStore = defineStore('chat', () => {
       error.value = '当前账号未绑定学生档案'
       return
     }
+    const requestedId = studentId.value
+    const seq = ++replyRequestSeq
     loading.value = true
     error.value = ''
     try {
@@ -57,18 +68,22 @@ export const useChatStore = defineStore('chat', () => {
       // 完成后回到自由对话（CHAT），画像继续由学习行为更新。
       const mode = profileComplete() ? 'CHAT' : 'PROFILE'
       lastMode.value = mode
-      const res = await sendChat(studentId.value, value, mode)
+      const res = await sendChat(requestedId, value, mode)
+      if (seq !== replyRequestSeq || studentId.value !== requestedId) return
       messages.value.push({ role: 'assistant', text: res.data.reply })
       if (res.data.mode === 'PROFILE_BUILDING') {
         await loadProfile()
       }
       if (mode === 'CHAT') {
-        recordLearningEvent(studentId.value, 'tutor_question', { text: value }).catch(() => {})
+        recordLearningEvent(requestedId, 'tutor_question', { text: value }).catch(() => {})
       }
     } catch (e) {
+      if (seq !== replyRequestSeq || studentId.value !== requestedId) return
       error.value = e?.message || '回复生成失败，请稍后重试'
     } finally {
-      loading.value = false
+      if (seq === replyRequestSeq) {
+        loading.value = false
+      }
     }
   }
 
@@ -77,6 +92,20 @@ export const useChatStore = defineStore('chat', () => {
     if (lastQuestion.value && !loading.value) {
       requestReply(lastQuestion.value)
     }
+  }
+
+  /** 切换账号时清空上一个账号的内存状态，避免串号。 */
+  function reset() {
+    profileRequestSeq++
+    replyRequestSeq++
+    profile.value = null
+    messages.value = []
+    error.value = ''
+    profileError.value = ''
+    lastQuestion.value = ''
+    lastMode.value = 'CHAT'
+    loading.value = false
+    profileLoading.value = false
   }
 
   return {
@@ -90,6 +119,7 @@ export const useChatStore = defineStore('chat', () => {
     lastMode,
     loadProfile,
     send,
-    retry
+    retry,
+    reset
   }
 })
