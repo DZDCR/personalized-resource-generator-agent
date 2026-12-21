@@ -22,4 +22,6 @@ public interface ChatConversationRepository extends JpaRepository<ChatConversati
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from ChatConversationEntity c where c.id = :id")
     Optional<ChatConversationEntity> findByIdForUpdate(@Param("id") Long id);
+
+    long countByType(String type);
 }

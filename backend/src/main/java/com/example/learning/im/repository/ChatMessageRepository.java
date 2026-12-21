@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,4 +36,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
     @Modifying
     @Query("update ChatMessageEntity m set m.senderName = :senderName where m.senderId = :senderId")
     int updateSenderName(@Param("senderId") Long senderId, @Param("senderName") String senderName);
+
+    long countByCreatedAtBetween(Instant from, Instant to);
 }

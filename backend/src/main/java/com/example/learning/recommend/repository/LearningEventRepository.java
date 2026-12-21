@@ -14,4 +14,6 @@ import java.util.List;
 public interface LearningEventRepository extends JpaRepository<LearningEventEntity, Long> {
 
     List<LearningEventEntity> findByStudentIdAndCreatedAtAfter(Long studentId, Instant after);
+
+    long countByCreatedAtBetween(Instant from, Instant to);
 }

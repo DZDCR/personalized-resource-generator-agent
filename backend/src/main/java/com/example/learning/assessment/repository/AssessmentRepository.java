@@ -13,4 +13,6 @@ import java.util.Optional;
 public interface AssessmentRepository extends JpaRepository<AssessmentEntity, Long> {
 
     Optional<AssessmentEntity> findTopByStudentIdOrderByCreatedAtDesc(Long studentId);
+
+    Optional<AssessmentEntity> findTopByOrderByCreatedAtDesc();
 }
