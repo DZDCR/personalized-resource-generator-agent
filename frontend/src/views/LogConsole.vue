@@ -311,6 +311,8 @@ import {
   throwDemoException,
   writeDemoLog
 } from '../api'
+import { openSse } from '../api/sse'
+import { tokenStore } from '../api/token'
 
 const LEVELS = ['DEBUG', 'INFO', 'WARN', 'ERROR']
 const WEIGHT = { DEBUG: 10, INFO: 20, WARN: 30, ERROR: 40 }
@@ -361,7 +363,7 @@ const changeLoading = ref(false)
 const restoringId = ref(null)
 const changePage = reactive({ page: 0, size: 8 })
 
-let eventSource = null
+let closeStream = null
 let statsTimer = null
 let reloadTimer = null
 
@@ -477,24 +479,26 @@ function connect() {
     return
   }
   streamState.value = 'connecting'
-  eventSource = new EventSource('/api/logs/stream')
-  eventSource.onopen = () => { streamState.value = 'open' }
-  eventSource.addEventListener('ready', () => { streamState.value = 'open' })
-  eventSource.addEventListener('logs', (evt) => {
-    try {
-      merge(JSON.parse(evt.data))
-    } catch {
-      // 单条坏包直接丢弃，不影响后续
-    }
+  closeStream = openSse('/api/logs/stream', {
+    getToken: () => tokenStore.get(),
+    onOpen: () => { streamState.value = 'open' },
+    onEvent: (name, payload) => {
+      if (name === 'ready') {
+        streamState.value = 'open'
+        return
+      }
+      if (name === 'logs') {
+        merge(Array.isArray(payload) ? payload : payload ? [payload] : [])
+      }
+    },
+    onError: () => { streamState.value = 'closed' }
   })
-  // EventSource 自带重连，这里只更新状态，不手工重连
-  eventSource.onerror = () => { streamState.value = 'closed' }
 }
 
 function disconnect() {
-  if (eventSource) {
-    eventSource.close()
-    eventSource = null
+  if (closeStream) {
+    closeStream()
+    closeStream = null
   }
 }
 
