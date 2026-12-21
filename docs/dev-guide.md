@@ -6,10 +6,10 @@
 
 | 项 | 要求 |
 |----|------|
-| JDK | 21（虚拟线程为正式特性，勿降级） |
-| Maven | 3.9+ |
+| JDK | **21（锁定，勿升降级）**：虚拟线程为正式特性；Lombok 1.18.34 在 JDK 22+ 上注解处理阶段直接失败。`pom.xml` 用 `maven.compiler.release=21` + `maven-enforcer-plugin` 的 `requireJavaVersion [21,22)` 在 validate 阶段强制校验 |
+| Maven | 3.9+（enforcer `requireMavenVersion` 同步校验） |
 | Node | 20+ |
-| 数据库 | PostgreSQL 16（docker-compose 提供） |
+| 数据库 | MySQL 8.0（docker-compose 提供） |
 | 代码风格 | 后端 Checkstyle（Sun-style 基准），前端 ESLint + Prettier |
 
 ## 2. 目录职责

@@ -2,8 +2,8 @@ package com.example.learning.config;
 
 import com.example.learning.common.BizException;
 import com.example.learning.dto.im.MessageDto;
-import com.example.learning.service.ImRealtimeService;
-import com.example.learning.service.ImService;
+import com.example.learning.im.service.ImRealtimeService;
+import com.example.learning.im.service.ImService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,8 @@ import java.util.Map;
 
 /**
  * IM WebSocket 处理器。
- * <p>协议：/ws/im?studentId=1
+ * <p>握手地址：/ws/im?token=&lt;accessToken&gt;。
+ * 聊天身份由握手拦截器从登录令牌解析，客户端不能在消息里声明或切换身份。
  * <pre>
  * 客户端 → 服务端：{"v":1,"type":"message.send","requestId":"r1","payload":{
  *   "conversationId":1,"clientMsgId":"uuid","content":"hello"}}
@@ -40,9 +41,10 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         Long userId = userId(session);
-        // 握手阶段只解析 studentId，不做鉴权：课程演示用，生产应校验登录态/Token。
-        if (userId == null || !imService.studentExists(userId)) {
-            closeQuietly(session, CloseStatus.POLICY_VIOLATION.withReason("invalid studentId"));
+        Long authUserId = authUserId(session);
+        // 双重兜底：握手拦截器已经完成 JWT 验签与账号→聊天身份映射。
+        if (authUserId == null || userId == null || !imService.studentExists(userId)) {
+            closeQuietly(session, CloseStatus.POLICY_VIOLATION.withReason("invalid chat identity"));
             return;
         }
         sessionRegistry.register(userId, session);
@@ -51,7 +53,7 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
         payload.put("serverTime", Instant.now().toEpochMilli());
         payload.put("heartbeatSeconds", 25);
         sessionRegistry.sendToSession(session, realtimeService.frame("connected", null, payload));
-        log.info("im ws connected user={} session={}", userId, session.getId());
+        log.info("im ws connected authUser={} chatUser={} session={}", authUserId, userId, session.getId());
     }
 
     @Override
@@ -155,7 +157,15 @@ public class ImWebSocketHandler extends TextWebSocketHandler {
     }
 
     private Long userId(WebSocketSession session) {
-        Object value = session.getAttributes().get("studentId");
+        return attributeAsLong(session, "studentId");
+    }
+
+    private Long authUserId(WebSocketSession session) {
+        return attributeAsLong(session, "authUserId");
+    }
+
+    private Long attributeAsLong(WebSocketSession session, String name) {
+        Object value = session.getAttributes().get(name);
         if (value instanceof Number number) return number.longValue();
         if (value instanceof String text) {
             try {

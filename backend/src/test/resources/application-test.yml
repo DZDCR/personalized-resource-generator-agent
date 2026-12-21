@@ -1,0 +1,53 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:authtest;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+    show-sql: false
+  flyway:
+    enabled: false
+  ai:
+    openai:
+      api-key: sk-test-not-used
+
+app:
+  search:
+    # 测试环境不依赖外部 Elasticsearch，检索用例走进程内索引
+    elasticsearch-enabled: false
+  auth:
+    dev-mode: true
+    seed-enabled: true
+    secure-cookie: false
+    captcha:
+      enabled: false
+    otp:
+      delivery: LOCAL
+      # 测试产物写进 target，避免在源码目录留下 data/otp-outbox
+      local-outbox-dir: target/test-otp-outbox
+    jwt:
+      secret: auth-test-secret-at-least-32-bytes-long-2026
+      issuer: learning-agent-test
+      access-ttl-minutes: 15
+      refresh-ttl-days: 7
+    sso:
+      client-id: learning-web
+      client-secret: sso-demo-secret
+      provider: OIDC-DEMO
+      redirect-uris:
+        - http://localhost:5173/sso/callback
+    cors:
+      allowed-origins:
+        - http://localhost:5173
+
+logging:
+  # 测试时 logback 文件写到 target 下，避免污染源码目录的 data/logs
+  file:
+    path: target/test-logs
+  level:
+    org.springframework.security: WARN
+    com.example.learning.auth: INFO

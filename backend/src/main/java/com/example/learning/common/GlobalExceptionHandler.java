@@ -4,11 +4,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -22,8 +25,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BizException.class)
     @ResponseStatus(HttpStatus.OK)
-    public ApiResult<Void> handleBiz(BizException ex) {
-        return ApiResult.error(ex.getCode(), ex.getMessage());
+    public ApiResult<Object> handleBiz(BizException ex) {
+        return ApiResult.error(ex.getCode(), ex.getMessage(), ex.getData());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -32,6 +35,28 @@ public class GlobalExceptionHandler {
         FieldError first = ex.getBindingResult().getFieldErrors().stream().findFirst().orElse(null);
         String msg = first == null ? "参数校验失败" : first.getField() + " " + first.getDefaultMessage();
         return ApiResult.error(400, msg);
+    }
+
+    /**
+     * 权限不足。
+     *
+     * <p>方法级 @PreAuthorize 抛出的 {@code AuthorizationDeniedException}（Spring Security 6.3+，
+     * 是 AccessDeniedException 的子类）如果不单独接住，就会落到下面的 Exception 兜底，
+     * 把 403 变成 500。这里显式返回 403，前端才能提示「没有权限」而不是「服务器内部错误」。
+     */
+    @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiResult<Void> handleAccessDenied(Exception ex) {
+        log.warn("权限不足: {}", ex.getMessage());
+        return ApiResult.error(403, "没有权限执行该操作");
+    }
+
+    /** 请求体 JSON 解析失败（格式非法、字段类型不匹配）属于客户端错误，返回 400。 */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResult<Void> handleNotReadable(HttpMessageNotReadableException ex) {
+        log.debug("请求体解析失败: {}", ex.getMessage());
+        return ApiResult.error(400, "请求体格式错误");
     }
 
     /**

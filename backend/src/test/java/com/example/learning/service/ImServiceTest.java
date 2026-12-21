@@ -4,8 +4,9 @@ import com.example.learning.common.BizException;
 import com.example.learning.dto.im.ConversationSummary;
 import com.example.learning.dto.im.MessageDto;
 import com.example.learning.dto.im.MessagePage;
-import com.example.learning.entity.StudentEntity;
-import com.example.learning.repository.StudentRepository;
+import com.example.learning.profile.entity.StudentEntity;
+import com.example.learning.im.service.ImService;
+import com.example.learning.profile.repository.StudentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +18,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
+@DataJpaTest(properties = {
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
 @Import(ImService.class)
 class ImServiceTest {
 

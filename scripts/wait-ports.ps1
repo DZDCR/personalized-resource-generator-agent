@@ -1,8 +1,8 @@
 param(
-    # Accepts both -Ports 5432,6379 (parsed as array) and -Ports "5432,6379".
+    # Accepts both -Ports 3306,6379 (parsed as array) and -Ports "3306,6379".
     # Declaring it as [string] would turn an incoming array into "System.Object[]"
     # and every port would be dropped.
-    [object]$Ports = @(5432, 6379, 9000, 1080),
+    [object]$Ports = @(3306, 6379, 9000, 1080),
     [int]$TimeoutSeconds = 90
 )
 

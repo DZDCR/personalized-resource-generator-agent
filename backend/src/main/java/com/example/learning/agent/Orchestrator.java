@@ -3,10 +3,10 @@ package com.example.learning.agent;
 import com.example.learning.agent.product.*;
 import com.example.learning.common.BizException;
 import com.example.learning.config.TaskProgressBroadcaster;
-import com.example.learning.dto.request.ResourceGenerateRequest;
-import com.example.learning.dto.response.AgentMessage;
-import com.example.learning.dto.response.GenerateTaskResponse;
-import com.example.learning.service.ResourceService;
+import com.example.learning.resource.dto.request.ResourceGenerateRequest;
+import com.example.learning.tutor.dto.response.AgentMessage;
+import com.example.learning.resource.dto.response.GenerateTaskResponse;
+import com.example.learning.resource.service.ResourceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -51,7 +51,7 @@ public class Orchestrator {
 
     public GenerateTaskResponse start(ResourceGenerateRequest req) {
         String taskId = UUID.randomUUID().toString();
-        CompletableFuture.supplyAsync(() -> run(taskId, req), resourceExecutor)
+        CompletableFuture.supplyAsync(() -> runTask(taskId, req), resourceExecutor)
                 .exceptionally(e -> {
                     log.error("task {} failed", taskId, e);
                     return null;
@@ -59,7 +59,13 @@ public class Orchestrator {
         return new GenerateTaskResponse(taskId, "RUNNING", "资源生成已提交");
     }
 
-    private List<AgentMessage> run(String taskId, ResourceGenerateRequest req) {
+    /**
+     * 执行一次完整的资源生成流程。
+     *
+     * <p>公开方法供 MQ 消费者调用：消费者已完成限流、幂等、ack 控制，
+     * 这里只负责纯粹的编排逻辑。
+     */
+    public List<AgentMessage> runTask(String taskId, ResourceGenerateRequest req) {
         long startNanos = System.nanoTime();
         List<AgentMessage> progress = new ArrayList<>();
         String topic = req.topic();

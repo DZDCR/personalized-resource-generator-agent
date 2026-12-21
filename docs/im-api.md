@@ -1,14 +1,14 @@
 # 实时聊天接口与协议
 
-> 版本：v1.0（MVP）  
+> 版本：v1.1  
 > 范围：课程群 / 师生私聊、WebSocket 实时收发、REST 历史消息、已读游标、离线补拉、多设备会话。
 
 ## 1. 实现概览
 
 | 层 | 实现 |
 |----|------|
-| 连接 | Spring WebSocket `/ws/im?studentId={id}` |
-| 持久化 | PostgreSQL：`chat_conversations` / `chat_members` / `chat_messages` |
+| 连接 | Spring WebSocket `/ws/im?token={accessToken}` |
+| 持久化 | MySQL：`chat_conversations` / `chat_members` / `chat_messages` |
 | 会话路由 | 单实例 `ImSessionRegistry`（userId → WebSocketSession） |
 | 幂等 | `clientMsgId` + `(sender_id, client_msg_id)` 唯一约束 |
 | 定序 | 发送时锁会话行，`last_seq + 1` 分配会话内 seq |
@@ -19,20 +19,21 @@
 
 ## 2. 身份与演示数据
 
-项目暂无登录体系，接口用 `studentId` 标识身份。首次启动（`app.im.seed-demo=true`）会自动创建：
+班级聊天已与 RBAC 登录体系绑定：
 
-- 用户A（demo-001）
-- 用户B（demo-002）
-- 用户C（demo-003）
-- 群聊“示例群聊”，并写入一条欢迎消息
+- 每个 `auth_user` 通过 `student_id` 唯一对应一个 `students` 档案（聊天账号），不存在一个账号对应多个聊天身份的情况；
+- REST 接口使用 `Authorization: Bearer <accessToken>` 鉴权，WebSocket 握手使用 `?token=<accessToken>`；
+- 服务端始终以登录令牌解析出的聊天身份为准。请求体/查询参数里的 `studentId` 仅用于兼容旧客户端，必须与登录账号一致，否则返回 `40301`；
+- 登录界面之外不再提供切换账号/切换聊天身份的入口；切换账号必须先退出登录再重新登录；
+- 右上角的“切换角色”入口已移除，角色由登录账号的 RBAC 授权决定。
 
-前端 `/im` 左上角可切换身份，模拟多端联调；也可以直接打开 `/im?student=2` 指定身份，便于同时开多个标签页验证多端收发。
+首次启动（`app.im.seed-demo=true`）会确保至少存在三名聊天账号，把**所有已绑定的聊天账号**加入“示例群聊”，并写入一条欢迎消息。示例群聊首批成员仍来自 `demo-001/002/003`，后续由各 RBAC 账号自动补建的聊天身份继续加入。
 
 ## 3. REST API
 
-所有响应统一为 `ApiResult`：`{ "code": 0, "message": "success", "data": ... }`。
+所有接口均需要登录令牌：`Authorization: Bearer <accessToken>`。所有响应统一为 `ApiResult`：`{ "code": 0, "message": "success", "data": ... }`。
 
-### 3.1 演示用户
+### 3.1 聊天账号列表
 
 ```http
 GET /api/im/demo/users
@@ -40,8 +41,8 @@ GET /api/im/demo/users
 
 ```json
 {"code":0,"message":"success","data":[
-  {"id":1,"studentNo":"demo-001","name":"用户A"},
-  {"id":2,"studentNo":"demo-002","name":"用户B"}
+  {"id":1,"studentNo":"demo-001","name":"李同学"},
+  {"id":4,"studentNo":"u-1","name":"系统管理员"}
 ]}
 ```
 
@@ -61,8 +62,8 @@ GET /api/im/conversations?studentId=2
   "lastMessagePreview":"大家好",
   "lastMessageAt":"2026-11-23T03:31:19Z",
   "members":[
-    {"userId":1,"displayName":"用户A","role":"OWNER"},
-    {"userId":2,"displayName":"用户B","role":"MEMBER"}
+    {"userId":1,"displayName":"李同学","role":"OWNER"},
+    {"userId":4,"displayName":"系统管理员","role":"MEMBER"}
   ]
 }]}
 ```
@@ -131,11 +132,15 @@ Content-Type: application/json
 
 ## 4. WebSocket 协议
 
-连接：
+连接（先登录取得访问令牌）：
 
 ```text
-ws://localhost:8080/ws/im?studentId=2
+ws://localhost:8080/ws/im?token=<accessToken>
 ```
+
+非浏览器客户端也可以改用 `Authorization: Bearer <accessToken>` 请求头完成握手。握手成功后，服务端把连接绑定到登录账号的聊天身份；消息体里不再接受 `studentId`。
+
+> 示例中 REST 请求保留了 `studentId` 参数以兼容旧客户端；它必须等于当前登录账号绑定的 `student_id`，新客户端可以省略。
 
 统一信封：
 
@@ -184,9 +189,9 @@ ws://localhost:8080/ws/im?studentId=2
 - **离线**：前端 localStorage outbox 暂存；重连后自动重发，收到 ACK 后移除。
 - **多端**：同一账号多个 WebSocket 连接都会注册；发送方当前连接收 ACK，其他设备收 `message.new`。
 
-## 6. 本地演示（无 Docker）
+## 6. 本地演示（需 MySQL，无 Docker）
 
-后端内置 `demo` profile（内存 H2 + 演示数据），不需要 PostgreSQL/Redis：
+后端内置 `demo` profile（MySQL + 演示数据），不需要 Redis：
 
 ```bat
 :: Windows
@@ -211,7 +216,7 @@ npm run dev
 
 > 不要使用 `mvn spring-boot:run -Dspring-boot.run.useTestClasspath=true`。当前项目路径包含中文时，Spring Boot Maven Plugin 的 `@argfile` 可能丢失 `target/classes`，表现为 `ClassNotFoundException: com.example.learning.LearningApplication`。`run-demo` 脚本改为直接读取 UTF-8 classpath 后用 `java -cp` 启动，已规避该问题。
 
-演示库为内存 H2，重启即重置；生产使用 `application.yml` 中的 PostgreSQL 配置。
+演示库为 MySQL 的 `learning` 库，重启后数据保留；生产同样使用 `application.yml` 中的 MySQL 配置。
 
 ## 7. 后续演进
 
@@ -220,4 +225,4 @@ npm run dev
 - 大群读扩散 / 在线信号推送
 - 图片、文件、代码块、公式消息
 - 厂商离线推送、消息搜索、举报与内容审核
-- 登录鉴权替换 `studentId` 参数
+- 细粒度的聊天权限点（当前登录账号自动拥有其聊天身份）

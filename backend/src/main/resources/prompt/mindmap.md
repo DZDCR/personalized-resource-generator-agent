@@ -7,8 +7,10 @@
 严格输出 JSON：
 {
   "root": "主题名称",
-  "jsonTree": "<<markmap 兼容的 JSON 树，结构：[{"content":"节点","children":[...]}]>>"
+  "jsonTree": "[{\"content\":\"节点\",\"children\":[{\"content\":\"子节点\"}]}]"
 }
+
+注意：jsonTree 必须是字符串（JSON 数组序列化后的转义字符串），不要直接输出数组。
 
 要求：
 1. 层级不超过 3 层：主题 → 一级主题 → 二级子点

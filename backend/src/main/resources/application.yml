@@ -12,6 +12,11 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration
       - org.springframework.boot.autoconfigure.r2dbc.R2dbcTransactionManagerAutoConfiguration
+  elasticsearch:
+    uris: ${SPRING_ELASTICSEARCH_URIS:http://127.0.0.1:9200}
+    # ES 不可用时检索要在短时间内回落到进程内索引，不能让请求挂在默认超时上
+    connection-timeout: 2s
+    socket-timeout: 5s
   application:
     name: learning-agent-system
   servlet:
@@ -25,23 +30,35 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:5432/learning
-    username: learning
-    password: learning123
-    driver-class-name: org.postgresql.Driver
+    # 默认连接 docker-compose / README 中的 learning 账号，可用 MYSQL_* 环境变量覆盖
+    # （本机只有 root 时，用 MYSQL_USERNAME=root 与 MYSQL_PASSWORD=... 覆盖）。
+    # createDatabaseIfNotExist=true 让首次启动自动建库，表结构由 Flyway 维护。
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:learning}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
+    username: ${MYSQL_USERNAME:learning}
+    password: ${MYSQL_PASSWORD:learning123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      # 建表统一由 Flyway 执行 db/migration 下的 MySQL SQL
+      ddl-auto: none
     show-sql: false
     properties:
       hibernate:
         format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
   data:
     redis:
       host: localhost
       port: 6379
-    neo4j:
-      uri: bolt://localhost:7687
+  # Neo4j 连接属性在 Spring Boot 3 中是 spring.neo4j.*（不是 spring.data.neo4j.*）；
+  # 写成后者不会生效，驱动会用无认证连接而被服务端拒绝，健康检查恒为 DOWN。
+  neo4j:
+    uri: bolt://localhost:7687
+    # Spring Boot 3.x 中账号密码位于 authentication 下；
+    # 写成 spring.neo4j.username/password 不会被绑定，驱动会以无认证方式连接被拒。
+    authentication:
       username: neo4j
       password: learning123
   ai:
@@ -54,19 +71,108 @@ spring:
         options:
           model: ${OPENAI_MODEL:deepseek-chat}
           temperature: 0.7
+          # 课程文档 / 视频脚本等结构化输出较长，显式放宽输出上限，避免正文被截断。
+          max-tokens: ${OPENAI_MAX_TOKENS:8192}
 
+
+# MyBatis-Plus 负责字典、动态菜单等配置类数据；JPA 继续负责既有业务实体。
+# 两者共用 spring.datasource，表结构仍由 Flyway 统一维护。
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+# Kafka（KRaft 模式，见 docker/docker-compose.yml）：只承载 learning.event 学习行为事件流。
+# 连接参数全部可用环境变量覆盖；Kafka 未启动时应用仍能正常启动，事件投递降级为告警日志。
+spring.kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  producer:
+    key-serializer: org.apache.kafka.common.serialization.StringSerializer
+    value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    acks: all
+    retries: 3
+    properties:
+      enable.idempotence: true
+      # Kafka 不可用时，业务线程最多等这么久就去降级，不能让答疑/埋点接口卡死
+      max.block.ms: 2000
+      request.timeout.ms: 3000
+      delivery.timeout.ms: 6000
+  consumer:
+    key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    group-id: ${KAFKA_CONSUMER_GROUP:learning-recommendation}
+    auto-offset-reset: earliest
+    # 手动提交：处理完兴趣窗口与推荐重算再确认，避免消息丢失
+    enable-auto-commit: false
+  listener:
+    ack-mode: record
+    missing-topics-fatal: false
+  admin:
+    # Kafka 未启动时也要让应用正常起来：建 topic 失败只记日志，不阻断启动
+    fail-fast: false
+    operation-timeout: 5s
+    close-timeout: 5s
 
 spring.rabbitmq:
   host: localhost
   port: 5672
   username: learning
   password: learning123
+  # 生产者确认：消息到达交换机/队列后回调，便于发现投递失败
+  publisher-confirm-type: correlated
+  publisher-returns: true
+  listener:
+    simple:
+      # 手动 ack：业务处理完才确认，避免消息提前丢失
+      acknowledge-mode: manual
+      # 每个消费者一次只预取 1 条，防止把任务全堆在单个实例内存里
+      prefetch: 1
+      concurrency: 1
+      max-concurrency: 3
+      # 拒绝消息不重回原队列（由我们在代码里决定重试或进 DLQ）
+      default-requeue-rejected: false
 
 app:
+  auth:
+    # 生产环境务必通过环境变量覆盖密钥，并关闭 dev-mode
+    dev-mode: ${AUTH_DEV_MODE:false}
+    seed-enabled: ${AUTH_SEED_ENABLED:true}
+    secure-cookie: ${AUTH_SECURE_COOKIE:false}
+    otp:
+      # 验证码投递：LOCAL 本地投递（写 outbox 文件 + 接口回显，供本机完整走通注册/找回/验证码登录）；
+      # GATEWAY 走真实邮件/短信网关（本项目未接入，生产部署时切换）。
+      # 注意：LOCAL 不是 dev-mode，默认不会开放 /api/auth/dev/** 调试端点。
+      delivery: ${AUTH_OTP_DELIVERY:LOCAL}
+      local-outbox-dir: ${AUTH_OTP_OUTBOX_DIR:./data/otp-outbox}
+    jwt:
+      secret: ${AUTH_JWT_SECRET:learning-agent-rbac3-dev-secret-change-me-2026}
+      issuer: ${AUTH_JWT_ISSUER:learning-agent}
+      access-ttl-minutes: ${AUTH_ACCESS_TTL_MINUTES:15}
+      refresh-ttl-days: ${AUTH_REFRESH_TTL_DAYS:7}
+    sso:
+      client-id: ${AUTH_SSO_CLIENT_ID:learning-web}
+      client-secret: ${AUTH_SSO_CLIENT_SECRET:sso-demo-secret}
+      provider: ${AUTH_SSO_PROVIDER:OIDC-DEMO}
+    lock:
+      max-failed-attempts: ${AUTH_MAX_FAILED_ATTEMPTS:5}
+      lock-minutes: ${AUTH_LOCK_MINUTES:15}
+    cors:
+      allowed-origins:
+        - ${AUTH_CORS_ORIGIN:http://localhost:5173}
   qdrant:
     host: localhost
     port: 6333
     collection: learning_resources
+  # 管理员大屏的实时推送节奏：业务大屏 5 秒一次，安全运维 10 秒一次
+  dashboard:
+    business-refresh-ms: ${DASHBOARD_BUSINESS_REFRESH_MS:5000}
+    business-initial-delay-ms: ${DASHBOARD_BUSINESS_INITIAL_DELAY_MS:3000}
+    security-refresh-ms: ${DASHBOARD_SECURITY_REFRESH_MS:10000}
+    security-initial-delay-ms: ${DASHBOARD_SECURITY_INITIAL_DELAY_MS:3000}
   llm:
     # 模型路由：长文档用推理模型，画像/短对话用对话模型（DeepSeek）
     heavy-model: deepseek-reasoner
@@ -74,9 +180,22 @@ app:
     max-retries: 3
     timeout-sec: 120
 
+  search:
+    # 资源全文检索优先走 Elasticsearch；ES 未启动时自动降级到进程内倒排索引，
+    # 保证项目在最小环境（只起 MySQL/Redis 等）下仍然可运行。
+    elasticsearch-enabled: ${SEARCH_ELASTICSEARCH_ENABLED:true}
+    # 业务加权：在 BM25 上叠加。默认学生系数 1.0、新近度 0，即保持原有排序。
+    boost:
+      student: ${SEARCH_BOOST_STUDENT:1.0}
+      recency-weight: ${SEARCH_BOOST_RECENCY_WEIGHT:0.0}
+      recency-half-life-days: ${SEARCH_BOOST_RECENCY_HALF_LIFE_DAYS:30}
+
   resources:
     # 生成资源的根目录
     storage-root: ./data/resources
+  file:
+    # 上传文件存储根目录：files/yyyyMM（已完成）、chunks/{fileKey}（分片临时目录）
+    storage-root: ./data/files
   path:
     checkpoint-pass-rate: 0.8
   im:
@@ -107,6 +226,8 @@ app:
     security:
       # 生产必须通过环境变量覆盖，长度建议 >= 32 字节随机串
       signing-key: ${UPLOAD_SIGNING_KEY:dev-only-change-me-please-32bytes}
+      # tusd Hook 回调共享密钥，必须与 tusd -hooks-http 里的 secret 参数一致
+      hook-secret: ${UPLOAD_HOOK_SECRET:dev-only-hook-secret-change-me}
       token-ttl-minutes: 120
       max-file-size: 5368709120
       allowed-extensions:
@@ -153,6 +274,51 @@ app:
       max-file-size: ${UPLOAD_BATCH_MAX_FILE_SIZE:10485760}
       max-total-size: ${UPLOAD_BATCH_MAX_TOTAL_SIZE:52428800}
 
+  # 后端接口限流（网关之后的第二道保护）
+  rate-limit:
+    burst-capacity: 20      # 桶容量：允许的瞬时突发请求数
+    replenish-rate: 10      # 每秒补充令牌数 = 稳态 QPS
+    requested-tokens: 1     # 每个请求消耗的令牌数
+  # 消息队列消费参数
+  mq:
+    max-retry: 3            # 最大重试次数，超过进入死信队列
+    lease-seconds: 300      # 并发名额租约（持有者崩溃自动释放）
+    max-concurrent-llm: 3   # 同一时刻最多几个任务真正调用大模型
+    # 大屏采样：定时把队列指标落库并推给前端（趋势曲线的数据源）
+    metrics:
+      sample-enabled: ${MQ_METRICS_SAMPLE_ENABLED:true}
+      sample-interval-ms: ${MQ_METRICS_SAMPLE_INTERVAL_MS:5000}
+      retention-hours: ${MQ_METRICS_RETENTION_HOURS:72}
+  # Kafka 只承载学习行为事件流；任务队列仍然走 RabbitMQ，两者职责不混
+  kafka:
+    enabled: ${KAFKA_ENABLED:true}
+    learning-topic: ${KAFKA_LEARNING_TOPIC:learning.event}
+    partitions: 3           # 按 studentId 分区，同一学生的行为天然有序
+    replicas: 1
+  # 实时推荐：兴趣窗口权重与推荐结果缓存
+  recommendation:
+    half-life-hours: ${REC_HALF_LIFE_HOURS:168}   # 兴趣衰减半衰期（7 天）
+    limit: ${REC_LIMIT:10}                        # 单次推荐条数
+    cache-minutes: ${REC_CACHE_MINUTES:120}       # rec:user:{id} 缓存时长
+    result-retention-days: ${REC_RESULT_RETENTION_DAYS:7}
+  # 网关限流参数（与 gateway/application.yml 保持一致，供大屏展示）
+  gateway-rate-limit:
+    replenish-rate: 10
+    burst-capacity: 20
+    requested-tokens: 1
+  # 监控大屏读取 RabbitMQ 队列指标
+  rabbitmq:
+    management-url: ${RABBITMQ_MANAGEMENT_URL:http://localhost:15672}
+    username: ${RABBITMQ_USERNAME:learning}
+    password: ${RABBITMQ_PASSWORD:learning123}
+
 logging:
   level:
     com.example.learning: DEBUG
+
+management:
+  health:
+    # 检索走进程内倒排索引（ResourceIndex），Elasticsearch 不在 docker-compose 中；
+    # 保留该健康指示器会让 /actuator/health 恒为 DOWN，无法反映真实可用性。
+    elasticsearch:
+      enabled: false

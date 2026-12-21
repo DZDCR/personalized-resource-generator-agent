@@ -9,8 +9,9 @@ import {
   createImGroup,
   createImDirect
 } from '../api'
+import { tokenStore } from '../api/token'
+import { useAuthStore } from './authStore'
 
-const ID_KEY = 'im.studentId'
 // 离线待发队列存 localStorage：刷新页面或断网重连后仍能补发，避免消息丢失。
 const OUTBOX_KEY = 'im.outbox.v1'
 
@@ -32,7 +33,12 @@ function normalizeMessage(message) {
 }
 
 export const useImStore = defineStore('im', () => {
-  const studentId = ref(Number(localStorage.getItem(ID_KEY)) || 0)
+  const auth = useAuthStore()
+  // 聊天身份来自当前登录账号绑定的学生档案；本地不再保存可切换的 studentId。
+  const studentId = computed(() => {
+    const id = Number(auth.studentId)
+    return Number.isFinite(id) && id > 0 ? id : 0
+  })
   const users = ref([])
   const conversations = ref([])
   const activeId = ref(null)
@@ -41,6 +47,8 @@ export const useImStore = defineStore('im', () => {
   const connecting = ref(false)
   const loading = ref(false)
   const loadingConversations = ref(false)
+  const conversationError = ref('')
+  const messageError = ref('')
   const draft = ref('')
   const outbox = ref(readOutbox())
 
@@ -63,7 +71,7 @@ export const useImStore = defineStore('im', () => {
   let readTimer = null
   let manualClose = false
   let reconnectAttempts = 0
-  let initialized = false
+  let initializedForStudent = 0
   let refreshPromise = null
   let connectionSeq = 0
   let socketUserId = null
@@ -75,11 +83,6 @@ export const useImStore = defineStore('im', () => {
   async function loadUsers() {
     const res = await listImUsers()
     users.value = res.data || []
-    if (!users.value.length) return
-    if (!studentId.value || !users.value.some((u) => u.id === studentId.value)) {
-      studentId.value = users.value[0].id
-      localStorage.setItem(ID_KEY, String(studentId.value))
-    }
   }
 
   async function refresh() {
@@ -95,6 +98,7 @@ export const useImStore = defineStore('im', () => {
   async function refreshInternal() {
     if (!studentId.value) return
     loadingConversations.value = true
+    conversationError.value = ''
     try {
       const res = await listImConversations(studentId.value)
       conversations.value = res.data || []
@@ -105,33 +109,36 @@ export const useImStore = defineStore('im', () => {
         messages.value = []
         if (conversations.value.length) await selectConversation(conversations.value[0])
       }
+    } catch (e) {
+      // 会话列表失败在侧栏就地展示，不把整个页面打成白屏
+      conversationError.value = e?.message || '会话列表加载失败'
     } finally {
       loadingConversations.value = false
     }
   }
 
   async function init() {
-    if (!initialized) {
-      initialized = true
-      await loadUsers()
+    if (!studentId.value) {
+      conversationError.value = '当前账号未绑定聊天身份，请退出登录后重新进入'
+      return
     }
-    // 先建立长连接，再加载历史消息；页面渲染完成时通常已经是在线状态。
-    connect()
+    // 退出登录后重新登录其他账号时，Pinia store 可能仍然存活；
+    // 发现身份变化必须清空旧账号的会话、消息与连接，避免串号。
+    if (initializedForStudent !== studentId.value) {
+      disconnect()
+      users.value = []
+      conversations.value = []
+      activeId.value = null
+      messages.value = []
+      conversationError.value = ''
+      messageError.value = ''
+      initializedForStudent = studentId.value
+    }
+    await loadUsers()
+    // 先用 REST 拉一次会话，顺便让快过期的访问令牌完成刷新，
+    // 再建立需要携带新令牌的 WebSocket 连接。
     await refresh()
-  }
-
-  async function switchStudent(id) {
-    // 注意：el-select 的 v-model 会先改 studentId，再触发 change。
-    // 这里不能因为 id === studentId.value 就 return，否则 WebSocket 仍停留在旧身份。
-    const next = Number(id)
-    if (!next) return
-    studentId.value = next
-    localStorage.setItem(ID_KEY, String(next))
-    activeId.value = null
-    messages.value = []
-    disconnect()
     connect()
-    await refresh()
   }
 
   async function selectConversation(conversation) {
@@ -139,6 +146,7 @@ export const useImStore = defineStore('im', () => {
     activeId.value = conversation.id
     messages.value = []
     loading.value = true
+    messageError.value = ''
     try {
       const res = await getImMessages(conversation.id, studentId.value, 0, 50)
       messages.value = (res.data?.messages || []).map(normalizeMessage)
@@ -146,7 +154,8 @@ export const useImStore = defineStore('im', () => {
       if (summary && res.data?.lastSeq != null) summary.lastSeq = res.data.lastSeq
       await markReadNow()
     } catch (e) {
-      ElMessage.error(e.message || '加载消息失败')
+      // 错误由消息区内的重试块呈现，避免再叠一层 toast
+      messageError.value = e?.message || '加载消息失败'
     } finally {
       loading.value = false
     }
@@ -165,16 +174,26 @@ export const useImStore = defineStore('im', () => {
         && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
       return
     }
-    // 身份切换或旧连接残留时，先彻底断开旧连接。
+    // 旧连接残留时，先彻底断开。
     if (socket) disconnect()
+
+    const token = tokenStore.get()
+    if (!token) {
+      connected.value = false
+      connecting.value = false
+      return
+    }
 
     manualClose = false
     connecting.value = true
     // connectionSeq 用于作废旧连接的回调：断开后旧 socket 的 onmessage/onclose 不再影响新状态。
     const seq = ++connectionSeq
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
-    // 身份通过握手参数传递；开发环境由 Vite proxy 转发到后端 8080。
-    const ws = new WebSocket(`${protocol}://${window.location.host}/ws/im?studentId=${studentId.value}`)
+    // 浏览器 WebSocket 不能自定义 Authorization 头，登录令牌通过握手参数传递；
+    // 后端据此解析登录账号唯一绑定的聊天身份，前端不再也不能声明 studentId。
+    const ws = new WebSocket(
+      `${protocol}://${window.location.host}/ws/im?token=${encodeURIComponent(token)}`
+    )
     socket = ws
     socketUserId = studentId.value
 
@@ -521,6 +540,8 @@ export const useImStore = defineStore('im', () => {
     connecting,
     loading,
     loadingConversations,
+    conversationError,
+    messageError,
     draft,
     outbox,
     activeConversation,
@@ -528,7 +549,6 @@ export const useImStore = defineStore('im', () => {
     currentUser,
     connectionLabel,
     init,
-    switchStudent,
     refresh,
     selectConversation,
     loadMessages,

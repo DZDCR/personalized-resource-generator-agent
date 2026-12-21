@@ -1,22 +1,35 @@
 package com.example.learning.logging.web;
 
 import com.example.learning.common.ApiResult;
+import com.example.learning.logging.LoggingProperties;
+import com.example.learning.logging.core.LogChannel;
 import com.example.learning.logging.core.LogLevel;
 import com.example.learning.logging.core.LogManager;
 import com.example.learning.logging.core.MemoryAppender;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 日志查询与实时流接口。
@@ -30,8 +43,11 @@ import java.util.Map;
 public class LogController {
 
     private static final int MAX_LIMIT = 1000;
+    private static final int MAX_FILE_LIMIT = 2000;
+    private static final int MAX_RECORD_CHARS = 8000;
 
     private final LogStreamService streamService;
+    private final LoggingProperties loggingProperties;
 
     /**
      * 查询最近日志。
@@ -47,6 +63,8 @@ public class LogController {
             @RequestParam(required = false) String level,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String logger,
+            // 通道：SYSTEM / OPERATION / LOGIN，空表示不过滤
+            @RequestParam(required = false) String channel,
             @RequestParam(defaultValue = "0") long afterSeq,
             @RequestParam(defaultValue = "200") int limit) {
 
@@ -54,6 +72,7 @@ public class LogController {
         int safeLimit = Math.max(1, Math.min(limit, MAX_LIMIT));
 
         LogLevel minLevel = (level == null || level.isBlank()) ? null : LogLevel.parse(level, null);
+        LogChannel channelFilter = LogChannel.parse(channel);
         // 多个关键字按「同时包含」处理：搜 "生成 失败" 只返回两者都出现的日志
         String[] terms = (keyword == null || keyword.isBlank())
                 ? null
@@ -63,7 +82,7 @@ public class LogController {
         List<MemoryAppender.StoredLog> all = memory == null ? List.of() : memory.snapshotAfter(afterSeq);
         List<LogItem> matched = new ArrayList<>();
         for (MemoryAppender.StoredLog stored : all) {
-            if (matches(stored, minLevel, terms, loggerFilter)) {
+            if (matches(stored, minLevel, terms, loggerFilter, channelFilter)) {
                 matched.add(LogItem.of(stored));
             }
         }
@@ -93,12 +112,21 @@ public class LogController {
         for (LogLevel level : List.of(LogLevel.DEBUG, LogLevel.INFO, LogLevel.WARN, LogLevel.ERROR)) {
             byLevel.put(level.name(), 0);
         }
+        // 通道计数：控制台的分栏标签要显示「系统 320 / 操作 45 / 登录 2」，
+        // 计数必须基于全量缓冲，不能拿筛过的结果算
+        Map<String, Integer> byChannel = new LinkedHashMap<>();
+        for (LogChannel channel : LogChannel.values()) {
+            byChannel.put(channel.name(), 0);
+        }
         if (memory != null) {
             for (MemoryAppender.StoredLog stored : memory.snapshot()) {
                 byLevel.merge(stored.event().level().name(), 1, Integer::sum);
+                byChannel.merge(LogChannel.of(stored.event().loggerName(), stored.event().message()).name(),
+                        1, Integer::sum);
             }
         }
         stats.put("levelCounts", byLevel);
+        stats.put("channelCounts", byChannel);
         stats.put("subscribers", streamService.subscriberCount());
         return ApiResult.success(stats);
     }
@@ -149,9 +177,15 @@ public class LogController {
      *   <li>堆栈渲染有成本（每次都要拼字符串），只在其他字段都没命中时才做。</li>
      * </ul>
      */
-    private boolean matches(MemoryAppender.StoredLog stored, LogLevel minLevel, String[] terms, String loggerFilter) {
+    private boolean matches(MemoryAppender.StoredLog stored, LogLevel minLevel, String[] terms,
+                            String loggerFilter, LogChannel channelFilter) {
         var event = stored.event();
         if (minLevel != null && !minLevel.allows(event.level())) {
+            return false;
+        }
+
+        if (channelFilter != null
+                && LogChannel.of(event.loggerName(), event.message()) != channelFilter) {
             return false;
         }
 
@@ -189,12 +223,183 @@ public class LogController {
         return true;
     }
 
+    // ------------------------------------------------------------------
+    // 历史日志文件（logback 的 system.log / error.log + 自研框架的 app-*.log）
+    // ------------------------------------------------------------------
+
+    /** 日志目录下可查看的 .log 文件列表（按最后修改时间倒序）。 */
+    @GetMapping("/files")
+    public ApiResult<List<LogFileInfo>> files() {
+        Path dir = logDir();
+        if (!Files.isDirectory(dir)) {
+            return ApiResult.success(List.of());
+        }
+        try (var stream = Files.list(dir)) {
+            List<LogFileInfo> list = stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".log"))
+                    .map(this::toFileInfo)
+                    .filter(Objects::nonNull)
+                    .sorted(Comparator.comparingLong(LogFileInfo::lastModified).reversed())
+                    .toList();
+            return ApiResult.success(list);
+        } catch (IOException ex) {
+            return ApiResult.error(500, "读取日志目录失败：" + ex.getMessage());
+        }
+    }
+
     /**
-     * @param items    本次返回的日志（按时间正序）
-     * @param scanned  本次扫描的缓冲条数
-     * @param matched  命中过滤条件的条数（可能大于 items.size()）
-     * @param lastSeq  本次返回的最大 seq，前端下次可带上它做增量拉取
+     * 读取某个日志文件的尾部内容：按「时间戳开头」切分记录，异常堆栈跟随其所属记录。
+     * 支持按最低级别与关键字过滤，只返回最后 limit 条匹配记录。
+     * 页面内存缓冲重启即失，这个接口用于事后从落盘文件里追溯。
+     */
+    @GetMapping("/files/{name}")
+    public ApiResult<LogFileContent> fileContent(
+            @PathVariable String name,
+            @RequestParam(required = false) String level,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "500") int limit) {
+        Path dir = logDir().toAbsolutePath().normalize();
+        // 只允许读日志目录下的 .log 文件，防止目录穿越
+        if (name == null || name.contains("/") || name.contains("\\") || name.startsWith(".")
+                || !name.endsWith(".log")) {
+            return ApiResult.error(400, "非法的日志文件名");
+        }
+        Path file = dir.resolve(name).normalize();
+        if (!file.startsWith(dir) || !Files.isRegularFile(file)) {
+            return ApiResult.error(404, "日志文件不存在：" + name);
+        }
+        int safeLimit = Math.max(1, Math.min(limit, MAX_FILE_LIMIT));
+        LogLevel minLevel = (level == null || level.isBlank()) ? null : LogLevel.parse(level, null);
+        String term = (keyword == null || keyword.isBlank()) ? null : keyword.trim().toLowerCase();
+
+        Deque<String> matched = new ArrayDeque<>();
+        long total = 0;
+        long hits = 0;
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            StringBuilder record = new StringBuilder();
+            boolean hasRecord = false;
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!hasRecord || isRecordStart(line)) {
+                    if (hasRecord) {
+                        total++;
+                        if (matchesRecord(record.toString(), minLevel, term)) {
+                            hits++;
+                            matched.addLast(clip(record.toString()));
+                            if (matched.size() > safeLimit) {
+                                matched.removeFirst();
+                            }
+                        }
+                    }
+                    record.setLength(0);
+                    record.append(line);
+                    hasRecord = true;
+                } else {
+                    record.append('\n').append(line);
+                }
+            }
+            if (hasRecord) {
+                total++;
+                if (matchesRecord(record.toString(), minLevel, term)) {
+                    hits++;
+                    matched.addLast(clip(record.toString()));
+                    if (matched.size() > safeLimit) {
+                        matched.removeFirst();
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            return ApiResult.error(500, "读取日志文件失败：" + ex.getMessage());
+        }
+
+        long size = 0;
+        long lastModified = 0;
+        try {
+            size = Files.size(file);
+            FileTime time = Files.getLastModifiedTime(file);
+            lastModified = time == null ? 0 : time.toMillis();
+        } catch (IOException ignored) {
+            // 文件刚被滚动时可能取不到元信息，不影响内容返回
+        }
+        return ApiResult.success(new LogFileContent(name, size, lastModified, total, hits,
+                List.copyOf(matched), safeLimit));
+    }
+
+    private Path logDir() {
+        return Path.of(loggingProperties.getFile().getDir());
+    }
+
+    private LogFileInfo toFileInfo(Path path) {
+        try {
+            return new LogFileInfo(path.getFileName().toString(), Files.size(path),
+                    Files.getLastModifiedTime(path).toMillis());
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    /** 一条日志记录的开头：logback 与自研框架的时间格式都以 yyyy-MM-dd HH:mm:ss.SSS 开头。 */
+    private static boolean isRecordStart(String line) {
+        return line.length() >= 19
+                && Character.isDigit(line.charAt(0)) && line.charAt(4) == '-'
+                && line.charAt(7) == '-' && (line.charAt(10) == ' ' || line.charAt(10) == 'T')
+                && line.charAt(13) == ':' && line.charAt(16) == ':';
+    }
+
+    private static boolean matchesRecord(String record, LogLevel minLevel, String term) {
+        if (term != null && !record.toLowerCase().contains(term)) {
+            return false;
+        }
+        if (minLevel != null) {
+            LogLevel recordLevel = LogLevel.parse(extractLevel(record), null);
+            if (recordLevel == null || !minLevel.allows(recordLevel)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 从「日期 时间 级别 [线程]」中取出级别词。 */
+    private static String extractLevel(String record) {
+        int cursor = 10;
+        while (cursor < record.length() && record.charAt(cursor) == ' ') {
+            cursor++;
+        }
+        // 跳过时间部分（HH:mm:ss.SSS）
+        int timeEnd = record.indexOf(' ', cursor);
+        if (timeEnd < 0) {
+            return null;
+        }
+        cursor = timeEnd;
+        while (cursor < record.length() && record.charAt(cursor) == ' ') {
+            cursor++;
+        }
+        int end = record.indexOf(' ', cursor);
+        if (end < 0) {
+            end = record.length();
+        }
+        String token = record.substring(cursor, end).trim();
+        return token.isEmpty() ? null : token;
+    }
+
+    private static String clip(String record) {
+        return record.length() <= MAX_RECORD_CHARS ? record : record.substring(0, MAX_RECORD_CHARS) + "\n...(truncated)";
+    }
+
+    /**
+     * @param items   本次返回的日志（按时间正序）
+     * @param scanned 本次扫描的缓冲条数
+     * @param matched 命中过滤条件的条数（可能大于 items.size()）
+     * @param lastSeq 本次返回的最大 seq，前端下次可带上它做增量拉取
      */
     public record LogQueryResult(List<LogItem> items, int scanned, int matched, long lastSeq) {
+    }
+
+    public record LogFileInfo(String name, long size, long lastModified) {
+    }
+
+    public record LogFileContent(String name, long size, long lastModified, long totalRecords,
+                                 long matched, List<String> items, int limit) {
     }
 }

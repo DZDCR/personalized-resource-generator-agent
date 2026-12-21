@@ -31,13 +31,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PatternLayout {
 
-    /** 默认格式：与控制台习惯一致，同时带上 traceId 方便排查。 */
+    /** 默认格式：与控制台习惯一致，同时带上 traceId 与异常堆栈，方便排查。 */
     public static final String DEFAULT_PATTERN =
-            "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n";
+            "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%X{traceId}] %logger{36} - %msg%n%ex";
 
-    /** 文件格式：额外带 traceId，便于事后按链路检索。 */
+    /** 文件格式：额外带 traceId 与异常堆栈，便于事后按链路检索。 */
     public static final String FILE_PATTERN =
-            "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%X{traceId}] %logger{40} - %msg%n";
+            "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%X{traceId}] %logger{40} - %msg%n%ex";
 
     private static final Map<String, DateTimeFormatter> FORMATTER_CACHE = new ConcurrentHashMap<>();
 

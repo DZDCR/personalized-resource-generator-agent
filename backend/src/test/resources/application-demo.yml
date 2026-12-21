@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:learningdemo;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    url: jdbc:h2:mem:learningdemo;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
     username: sa
     password:
     driver-class-name: org.h2.Driver
@@ -11,6 +11,8 @@ spring:
     properties:
       hibernate:
         format_sql: false
+  flyway:
+    enabled: false
   data:
     redis:
       host: localhost
@@ -25,6 +27,9 @@ spring:
 server:
   port: 8080
 app:
+  search:
+    # 测试不依赖外部 Elasticsearch，保证用例可重复
+    elasticsearch-enabled: false
   im:
     seed-demo: true
 logging:

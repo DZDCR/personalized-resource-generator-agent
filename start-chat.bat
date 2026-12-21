@@ -11,7 +11,7 @@ if exist "C:\Program Files\nodejs\npm.cmd" (
 echo ========================================
 echo  Learning Chat - one click demo
 echo ========================================
-echo  Backend : http://localhost:8080  (H2 demo profile)
+echo  Backend : http://localhost:8080  (MySQL demo profile)
 echo  Frontend: http://localhost:5173/im
 echo ========================================
 echo.

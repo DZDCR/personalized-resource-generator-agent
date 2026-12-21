@@ -1,0 +1,46 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: learning-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cloud:
+    gateway:
+      # 全局限流：每个路由都生效
+      default-filters:
+        - name: RequestRateLimiter
+          args:
+            # 限流维度：按 X-User-Id，缺省按 IP（见 RateLimitKeyResolverConfig）
+            key-resolver: "#{@userKeyResolver}"
+            # 每秒补充的令牌数 = 稳态允许的 QPS
+            redis-rate-limiter.replenishRate: 10
+            # 桶容量 = 允许的瞬时突发请求数
+            redis-rate-limiter.burstCapacity: 20
+            # 每个请求消耗的令牌数（接口越重可以调大）
+            redis-rate-limiter.requestedTokens: 1
+      routes:
+        - id: learning-backend
+          uri: ${BACKEND_URI:http://localhost:8080}
+          predicates:
+            - Path=/api/**
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 120s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    com.example.gateway: DEBUG

@@ -140,10 +140,21 @@ QUIZ=QuizSet；READING=文本；VIDEO_SCRIPT=分镜；CODE=代码案例）。
 ## 10. 运维
 
 ### `GET /api/ops/health`
-`{ "status": "UP" }`
+`{ "status": "UP" }`（公开健康检查）
 
 ### `POST /api/ops/prompts/reload`
-清空 Prompt 模板缓存，实现热更新。
+清空 Prompt 模板缓存，实现热更新。需要 `system:ops` 权限。
+
+### 管理员大屏接口（都需要 `system:ops`）
+- `GET /api/admin/dashboard/business`：业务数据大屏快照（学生、资源、画像、题库、评估、路径、聊天、任务、近 7 日趋势、最近资源）。
+- `GET /api/admin/dashboard/business/stream`（SSE）：业务大屏实时推送，事件名 `business`，默认约 5 秒一帧。
+- `GET /api/ops/security/metrics`：安全运维大屏的账号状态、今日登录成功/失败、锁定与最近审计（另有 `security` SSE 事件约 10 秒推送一次）。
+- `GET /api/ops/mq/metrics`、`/mq/metrics/history`、`/mq/metrics/stream`（SSE，事件 `metrics` 与 `security`）、`/mq/metrics/sampler`：RabbitMQ 队列指标。
+- `GET /api/ops/rate-limit/metrics`：Redis 令牌桶与限流统计。
+
+> 学生等普通角色没有 `system:ops`：前端不显示菜单、路由守卫会拦截，直接调用接口返回 403。
+>
+> 页面入口：两块大屏都在前端管理员菜单「数据大屏」下，分别为 `/business-dashboard` 与 `/ops`。
 
 ## 11. WebSocket
 
