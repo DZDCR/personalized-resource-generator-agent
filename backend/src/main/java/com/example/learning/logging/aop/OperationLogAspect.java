@@ -62,8 +62,9 @@ public class OperationLogAspect {
     private final SysOperationLogRepository operationLogRepository;
     private final ObjectMapper objectMapper;
 
-    @Around("execution(public * com.example.learning.controller..*(..))"
-            + " || execution(public * com.example.learning.auth.controller..*(..))")
+    // 业务域重组后控制器分散在各领域包下（resource/im/assessment/...），
+    // 这里按类名统一拦截所有 *Controller，避免重组后操作日志只剩认证模块。
+    @Around("execution(public * com.example.learning..*Controller.*(..))")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
         HttpServletRequest request = currentRequest();
         Method method = resolveMethod(joinPoint);

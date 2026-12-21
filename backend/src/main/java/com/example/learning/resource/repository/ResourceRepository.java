@@ -3,6 +3,7 @@ package com.example.learning.resource.repository;
 import com.example.learning.resource.entity.ResourceEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,4 +21,12 @@ public interface ResourceRepository extends JpaRepository<ResourceEntity, Long> 
     List<ResourceEntity> findByTaskId(String taskId);
 
     Optional<ResourceEntity> findFirstByTaskIdAndType(String taskId, ResourceEntity.ResourceType type);
+
+    long countByType(ResourceEntity.ResourceType type);
+
+    long countByStatus(String status);
+
+    long countByCreatedAtBetween(Instant from, Instant to);
+
+    List<ResourceEntity> findTop6ByOrderByCreatedAtDesc();
 }

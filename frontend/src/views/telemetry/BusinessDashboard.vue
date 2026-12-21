@@ -18,6 +18,10 @@
         </span>
         <span class="updated">更新于 {{ updatedText }}</span>
         <el-button size="small" type="primary" :loading="loading" @click="load">刷新数据</el-button>
+        <div class="local-timer" role="timer" aria-live="off" aria-label="本地时间">
+          <span class="local-timer-time">{{ localTimeText }}</span>
+          <span class="local-timer-date">本地时间 · {{ localDateText }}</span>
+        </div>
       </div>
     </header>
 
@@ -270,10 +274,13 @@ const loading = ref(false)
 const error = ref('')
 const updatedAt = ref(0)
 const streamState = ref('connecting')
+const localNow = ref(new Date())
 
 let refreshTimer = null
 let closeSse = null
+let clockTimer = null
 const numberFormat = new Intl.NumberFormat('zh-CN')
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 const streamStateText = computed(() => ({
   open: '实时推送中',
@@ -475,6 +482,23 @@ const updatedText = computed(() =>
   updatedAt.value ? new Date(updatedAt.value).toLocaleTimeString('zh-CN', { hour12: false }) : '尚未更新'
 )
 
+const localTimeText = computed(() => {
+  const date = localNow.value
+  return [date.getHours(), date.getMinutes(), date.getSeconds()]
+    .map((value) => String(value).padStart(2, '0'))
+    .join(':')
+})
+
+const localDateText = computed(() => {
+  const date = localNow.value
+  const ymd = [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')
+  ].join('-')
+  return `${ymd} ${WEEKDAY_LABELS[date.getDay()]}`
+})
+
 function applySnapshot(snapshot) {
   if (!snapshot) return
   data.value = snapshot
@@ -522,6 +546,8 @@ function onVisibilityChange() {
 onMounted(() => {
   load()
   connectStream()
+  // 右上角本地时钟：完全由浏览器本地时间驱动，每秒刷新一次。
+  clockTimer = setInterval(() => { localNow.value = new Date() }, 1000)
   // SSE 是主通道；这里保留 30 秒兜底，断流期间页面也不会停在旧数据上。
   refreshTimer = setInterval(() => {
     if (!document.hidden) load()
@@ -530,6 +556,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (clockTimer) clearInterval(clockTimer)
   if (refreshTimer) clearInterval(refreshTimer)
   closeSse?.()
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -673,6 +700,32 @@ onBeforeUnmount(() => {
 .updated {
   font-size: 11px;
   color: var(--bd-muted);
+  white-space: nowrap;
+}
+
+.local-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 138px;
+  padding: 4px 2px 4px 14px;
+  border-left: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.local-timer-time {
+  color: #e0f2fe;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 1.5px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 20px rgba(125, 211, 252, 0.28);
+}
+
+.local-timer-date {
+  color: var(--bd-muted);
+  font-size: 10px;
   white-space: nowrap;
 }
 
