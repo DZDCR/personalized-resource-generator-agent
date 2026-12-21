@@ -1,7 +1,7 @@
 package com.example.learning.config;
 
-import com.example.learning.service.RateLimitResult;
-import com.example.learning.service.RedisRateLimiter;
+import com.example.learning.telemetry.service.RateLimitResult;
+import com.example.learning.telemetry.service.RedisRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;

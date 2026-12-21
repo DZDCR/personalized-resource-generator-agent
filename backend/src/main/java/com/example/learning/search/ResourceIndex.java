@@ -1,6 +1,6 @@
 package com.example.learning.search;
 
-import com.example.learning.entity.ResourceEntity.ResourceType;
+import com.example.learning.resource.entity.ResourceEntity.ResourceType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

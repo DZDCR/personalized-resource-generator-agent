@@ -1,8 +1,8 @@
 package com.example.learning.logging.aop;
 
 import com.example.learning.common.ApiResult;
-import com.example.learning.entity.SysOperationLog;
-import com.example.learning.repository.SysOperationLogRepository;
+import com.example.learning.logging.entity.SysOperationLog;
+import com.example.learning.logging.repository.SysOperationLogRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;

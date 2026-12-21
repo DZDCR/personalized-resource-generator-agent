@@ -2,8 +2,8 @@ package com.example.learning.config;
 
 import com.example.learning.common.BizException;
 import com.example.learning.dto.im.MessageDto;
-import com.example.learning.service.ImRealtimeService;
-import com.example.learning.service.ImService;
+import com.example.learning.im.service.ImRealtimeService;
+import com.example.learning.im.service.ImService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;

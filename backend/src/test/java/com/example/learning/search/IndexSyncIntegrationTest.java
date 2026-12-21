@@ -1,7 +1,7 @@
 package com.example.learning.search;
 
-import com.example.learning.entity.ResourceEntity;
-import com.example.learning.repository.ResourceRepository;
+import com.example.learning.resource.entity.ResourceEntity;
+import com.example.learning.resource.repository.ResourceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

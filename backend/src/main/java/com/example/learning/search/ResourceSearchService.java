@@ -1,11 +1,11 @@
 package com.example.learning.search;
 
-import com.example.learning.dto.response.ResourceSearchItem;
-import com.example.learning.dto.response.ResourceSearchResponse;
-import com.example.learning.dto.response.ResourceSuggestion;
-import com.example.learning.entity.ResourceEntity;
-import com.example.learning.entity.ResourceEntity.ResourceType;
-import com.example.learning.repository.ResourceRepository;
+import com.example.learning.resource.dto.response.ResourceSearchItem;
+import com.example.learning.resource.dto.response.ResourceSearchResponse;
+import com.example.learning.resource.dto.response.ResourceSuggestion;
+import com.example.learning.resource.entity.ResourceEntity;
+import com.example.learning.resource.entity.ResourceEntity.ResourceType;
+import com.example.learning.resource.repository.ResourceRepository;
 import com.example.learning.search.es.ElasticsearchResourceIndex;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

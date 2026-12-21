@@ -1,11 +1,11 @@
 package com.example.learning.config;
 
-import com.example.learning.entity.SysPermissionEntity;
-import com.example.learning.entity.SysRoleEntity;
-import com.example.learning.entity.SysRolePermissionEntity;
-import com.example.learning.repository.SysPermissionRepository;
-import com.example.learning.repository.SysRolePermissionRepository;
-import com.example.learning.repository.SysRoleRepository;
+import com.example.learning.rbac.entity.SysPermissionEntity;
+import com.example.learning.rbac.entity.SysRoleEntity;
+import com.example.learning.rbac.entity.SysRolePermissionEntity;
+import com.example.learning.rbac.repository.SysPermissionRepository;
+import com.example.learning.rbac.repository.SysRolePermissionRepository;
+import com.example.learning.rbac.repository.SysRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;

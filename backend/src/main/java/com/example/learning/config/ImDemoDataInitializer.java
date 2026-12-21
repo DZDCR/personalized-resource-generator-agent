@@ -1,13 +1,13 @@
 package com.example.learning.config;
 
 import com.example.learning.dto.im.ConversationSummary;
-import com.example.learning.entity.ChatConversationEntity;
-import com.example.learning.entity.ChatMemberEntity;
-import com.example.learning.entity.StudentEntity;
-import com.example.learning.repository.ChatConversationRepository;
-import com.example.learning.repository.ChatMemberRepository;
-import com.example.learning.repository.StudentRepository;
-import com.example.learning.service.ImService;
+import com.example.learning.im.entity.ChatConversationEntity;
+import com.example.learning.im.entity.ChatMemberEntity;
+import com.example.learning.profile.entity.StudentEntity;
+import com.example.learning.im.repository.ChatConversationRepository;
+import com.example.learning.im.repository.ChatMemberRepository;
+import com.example.learning.profile.repository.StudentRepository;
+import com.example.learning.im.service.ImService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;

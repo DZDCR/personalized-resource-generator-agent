@@ -15,7 +15,7 @@ import com.example.learning.auth.repository.AuthUserRoleRepository;
 import com.example.learning.auth.security.AuthCodes;
 import com.example.learning.auth.security.ClientInfo;
 import com.example.learning.common.BizException;
-import com.example.learning.service.DataChangeLogService;
+import com.example.learning.auth.service.DataChangeLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;

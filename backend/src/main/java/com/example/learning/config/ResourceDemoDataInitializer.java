@@ -1,8 +1,8 @@
 package com.example.learning.config;
 
 import com.example.learning.common.JsonUtils;
-import com.example.learning.entity.ResourceEntity;
-import com.example.learning.repository.ResourceRepository;
+import com.example.learning.resource.entity.ResourceEntity;
+import com.example.learning.resource.repository.ResourceRepository;
 import com.example.learning.search.ResourceSearchService;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;

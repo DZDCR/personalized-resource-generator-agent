@@ -1,8 +1,8 @@
 package com.example.learning.recommend;
 
 import com.example.learning.common.JsonUtils;
-import com.example.learning.entity.ResourceEntity;
-import com.example.learning.repository.ResourceRepository;
+import com.example.learning.resource.entity.ResourceEntity;
+import com.example.learning.resource.repository.ResourceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;

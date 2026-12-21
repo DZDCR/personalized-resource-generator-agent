@@ -1,8 +1,8 @@
 package com.example.learning.auth;
 
 import com.example.learning.common.GlobalExceptionHandler;
-import com.example.learning.entity.StudentEntity;
-import com.example.learning.repository.StudentRepository;
+import com.example.learning.profile.entity.StudentEntity;
+import com.example.learning.profile.repository.StudentRepository;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.context.annotation.Import;

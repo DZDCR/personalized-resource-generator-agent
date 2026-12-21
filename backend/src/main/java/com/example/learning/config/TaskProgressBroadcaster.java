@@ -1,6 +1,6 @@
 package com.example.learning.config;
 
-import com.example.learning.dto.response.AgentMessage;
+import com.example.learning.tutor.dto.response.AgentMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;

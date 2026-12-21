@@ -3,7 +3,7 @@ package com.example.learning.search.es;
 import co.elastic.clients.elasticsearch._types.SortOptions;
 import co.elastic.clients.elasticsearch._types.SortOrder;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
-import com.example.learning.entity.ResourceEntity.ResourceType;
+import com.example.learning.resource.entity.ResourceEntity.ResourceType;
 import com.example.learning.search.SearchDocument;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
