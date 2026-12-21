@@ -1,4 +1,4 @@
-package com.example.learning.config;
+package com.example.learning.im.web;
 
 import com.example.learning.auth.security.JwtClaims;
 import com.example.learning.auth.service.ChatAccountService;

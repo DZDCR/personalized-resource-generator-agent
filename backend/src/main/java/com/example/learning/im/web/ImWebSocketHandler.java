@@ -1,4 +1,4 @@
-package com.example.learning.config;
+package com.example.learning.im.web;
 
 import com.example.learning.common.BizException;
 import com.example.learning.dto.im.MessageDto;

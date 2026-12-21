@@ -1,5 +1,7 @@
 package com.example.learning.config;
 
+import com.example.learning.im.web.ImHandshakeInterceptor;
+import com.example.learning.im.web.ImWebSocketHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;

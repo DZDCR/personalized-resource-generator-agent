@@ -1,4 +1,4 @@
-package com.example.learning.config;
+package com.example.learning.im.web;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
