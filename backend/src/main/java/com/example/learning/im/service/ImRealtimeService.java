@@ -1,6 +1,6 @@
 package com.example.learning.im.service;
 
-import com.example.learning.config.ImSessionRegistry;
+import com.example.learning.im.web.ImSessionRegistry;
 import com.example.learning.dto.im.MessageDto;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
